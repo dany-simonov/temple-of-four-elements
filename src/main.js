@@ -423,7 +423,9 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (mode === 'playing') {
-    if (e.code === 'KeyR') {
+    const isRestartKey =
+      e.code === 'Backquote' || e.key === 'ё' || e.key === 'Ё' || e.key === '`' || e.key === '~';
+    if (isRestartKey && !e.repeat) {
       startLevel(currentLevelIdx);
     } else if (e.code === 'Escape') {
       renderLevelsGrid();
