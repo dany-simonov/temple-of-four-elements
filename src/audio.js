@@ -266,6 +266,42 @@ export class TempleAudio {
           });
           break;
         }
+        case 'finale': {
+          // Massive confetti cannon boom + crackle + triumphant goofy fanfare!
+          this.playTone(150, 32, 0.55, 'sawtooth', 0.22, 0);
+          this.playTone(95, 24, 0.7, 'sine', 0.28, 0);
+          this.playNoise(0.55, 500, 0.18, 'lowpass');
+          this.playNoise(0.35, 1900, 0.12, 'bandpass');
+          // Secondary cannons
+          setTimeout(() => {
+            this.playTone(140, 36, 0.4, 'sawtooth', 0.16, 0);
+            this.playNoise(0.32, 1400, 0.12, 'bandpass');
+          }, 260);
+          setTimeout(() => {
+            this.playTone(165, 38, 0.45, 'sawtooth', 0.16, 0);
+            this.playNoise(0.36, 1600, 0.12, 'bandpass');
+          }, 520);
+          // Sparkle pops
+          for (let i = 0; i < 12; i++) {
+            const delay = 0.08 + i * 0.09 + Math.random() * 0.05;
+            this.playTone(650 + Math.random() * 900, 1400 + Math.random() * 700, 0.08, 'triangle', 0.055, delay);
+          }
+          // Triumphant brassy fanfare
+          const fanfare = [
+            [392, 0.14, 0.15],
+            [392, 0.14, 0.30],
+            [392, 0.14, 0.45],
+            [523.25, 0.48, 0.62],
+            [493.88, 0.18, 1.12],
+            [587.33, 0.18, 1.32],
+            [783.99, 0.85, 1.54],
+          ];
+          for (const [f, d, t] of fanfare) {
+            this.playTone(f, f * 1.01, d, 'triangle', 0.11, t);
+            this.playTone(f * 0.5, f * 0.5, d, 'sawtooth', 0.04, t);
+          }
+          break;
+        }
       }
     }
     events.length = 0;

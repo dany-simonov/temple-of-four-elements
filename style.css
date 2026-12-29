@@ -674,3 +674,102 @@ kbd {
   #hud { flex-wrap: wrap; }
   .bar-mid { display: none; }
 }
+
+/* Grand Finale Crowned Poop + Confetti Explosion */
+.finale-overlay {
+  padding: 0;
+  background: radial-gradient(circle at center, #3b2a14 0%, #17120c 72%, #0c0906 100%);
+  overflow: hidden;
+  z-index: 40;
+}
+
+#confetti-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.finale-rays {
+  position: absolute;
+  width: 160vmax;
+  height: 160vmax;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 214, 92, 0.14) 0deg 10deg,
+    rgba(255, 214, 92, 0) 10deg 22.5deg
+  );
+  animation: finaleSpin 26s linear infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.finale-content {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  gap: 8px;
+  text-align: center;
+}
+
+.finale-poop-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  animation: poopPopIn 0.7s cubic-bezier(0.22, 1.5, 0.36, 1) both;
+}
+
+.finale-poop {
+  height: min(68vh, 660px);
+  max-width: 90vw;
+  width: auto;
+  filter: drop-shadow(0 18px 42px rgba(0, 0, 0, 0.65));
+  animation: poopBounce 1.9s ease-in-out infinite 0.7s;
+}
+
+.finale-title {
+  font-size: clamp(24px, 3.6vw, 44px);
+  color: #ffe27a;
+  text-shadow: 0 4px 0 #3d2409, 0 0 28px rgba(255, 200, 50, 0.6);
+  letter-spacing: 0.6px;
+  margin-top: -6px;
+}
+
+.finale-stats {
+  display: flex;
+  gap: 22px;
+  font-size: clamp(14px, 1.3vw, 18px);
+  color: #f3e4bd;
+  margin-bottom: 6px;
+}
+
+.finale-stats strong {
+  color: #ffd966;
+}
+
+@keyframes finaleSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes poopPopIn {
+  0% { transform: scale(0.05) rotate(-25deg); opacity: 0; }
+  65% { transform: scale(1.12) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes poopBounce {
+  0%, 100% { transform: translateY(0) scale(1, 1) rotate(-2deg); }
+  50% { transform: translateY(-18px) scale(1.04, 0.97) rotate(2deg); }
+}

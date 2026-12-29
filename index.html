@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Храм Четырёх Стихий — Игра на двоих</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=6" />
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=7" />
+  <link rel="stylesheet" href="style.css?v=7" />
 </head>
 <body>
   <div id="app">
@@ -129,6 +129,79 @@
           </div>
         </div>
       </section>
+
+      <!-- Grand Finale Crowned Poop + Confetti Explosion Overlay -->
+      <section id="overlay-finale" class="overlay finale-overlay hidden">
+        <canvas id="confetti-canvas"></canvas>
+        <div class="finale-rays"></div>
+        <div class="finale-content">
+          <div class="finale-poop-wrap">
+            <svg class="finale-poop" viewBox="0 0 360 390" xmlns="http://www.w3.org/2000/svg" aria-label="Король">
+              <defs>
+                <linearGradient id="poopGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#9e6334"/>
+                  <stop offset="50%" stop-color="#76431e"/>
+                  <stop offset="100%" stop-color="#47260e"/>
+                </linearGradient>
+                <linearGradient id="crownGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#fff09a"/>
+                  <stop offset="45%" stop-color="#f5c038"/>
+                  <stop offset="100%" stop-color="#b57410"/>
+                </linearGradient>
+              </defs>
+              <!-- Soft shadow under throne poop -->
+              <ellipse cx="180" cy="366" rx="132" ry="18" fill="rgba(0,0,0,0.45)"/>
+              <!-- Bottom tier -->
+              <ellipse cx="180" cy="312" rx="146" ry="52" fill="url(#poopGrad)" stroke="#331a08" stroke-width="6"/>
+              <path d="M58 296 Q120 278 180 284 Q240 278 302 296" fill="none" stroke="rgba(255,210,160,0.22)" stroke-width="9" stroke-linecap="round"/>
+              <!-- Middle tier -->
+              <ellipse cx="180" cy="242" rx="116" ry="48" fill="url(#poopGrad)" stroke="#331a08" stroke-width="6"/>
+              <path d="M84 228 Q138 212 180 218 Q222 212 276 228" fill="none" stroke="rgba(255,210,160,0.26)" stroke-width="8" stroke-linecap="round"/>
+              <!-- Top swirl tier -->
+              <path d="M98 206 C92 162 128 138 158 134 C166 108 186 92 206 104 C198 118 214 128 232 138 C258 154 274 178 262 208 C236 228 124 228 98 206 Z" fill="url(#poopGrad)" stroke="#331a08" stroke-width="6" stroke-linejoin="round"/>
+              <!-- Gloss highlight -->
+              <ellipse cx="132" cy="170" rx="22" ry="10" transform="rotate(-24 132 170)" fill="rgba(255,228,192,0.34)"/>
+              <ellipse cx="102" cy="238" rx="28" ry="10" transform="rotate(-14 102 238)" fill="rgba(255,228,192,0.25)"/>
+              <!-- Huge expressive eyes -->
+              <ellipse cx="136" cy="242" rx="24" ry="28" fill="#ffffff" stroke="#2c1606" stroke-width="5"/>
+              <ellipse cx="224" cy="242" rx="24" ry="28" fill="#ffffff" stroke="#2c1606" stroke-width="5"/>
+              <circle cx="141" cy="246" r="13" fill="#1a120a"/>
+              <circle cx="219" cy="246" r="13" fill="#1a120a"/>
+              <circle cx="146" cy="240" r="5" fill="#ffffff"/>
+              <circle cx="224" cy="240" r="5" fill="#ffffff"/>
+              <!-- Rosy cheeks -->
+              <ellipse cx="98" cy="268" rx="18" ry="10" fill="rgba(255,110,120,0.5)"/>
+              <ellipse cx="262" cy="268" rx="18" ry="10" fill="rgba(255,110,120,0.5)"/>
+              <!-- Giant happy royal grin -->
+              <path d="M136 286 Q180 330 224 286 Z" fill="#2c1208" stroke="#2c1208" stroke-width="4" stroke-linejoin="round"/>
+              <path d="M148 292 Q180 302 212 292 L208 302 Q180 309 152 302 Z" fill="#ffffff"/>
+              <ellipse cx="180" cy="312" rx="18" ry="9" fill="#ff748c"/>
+              <!-- Gleaming Golden Crown -->
+              <g transform="translate(180, 96) rotate(-6)">
+                <path d="M-84 22 L-96 -52 L-40 -12 L0 -74 L40 -12 L96 -52 L84 22 Z" fill="url(#crownGrad)" stroke="#694008" stroke-width="6" stroke-linejoin="round"/>
+                <rect x="-86" y="14" width="172" height="22" rx="8" fill="url(#crownGrad)" stroke="#694008" stroke-width="5"/>
+                <!-- Crown jewels -->
+                <circle cx="-96" cy="-54" r="10" fill="#ffd966" stroke="#694008" stroke-width="4"/>
+                <circle cx="0" cy="-76" r="13" fill="#ff4f6d" stroke="#694008" stroke-width="4"/>
+                <circle cx="96" cy="-54" r="10" fill="#ffd966" stroke="#694008" stroke-width="4"/>
+                <circle cx="-46" cy="25" r="7" fill="#2cb8ff" stroke="#694008" stroke-width="2.5"/>
+                <circle cx="0" cy="25" r="9" fill="#ff4f6d" stroke="#694008" stroke-width="2.5"/>
+                <circle cx="46" cy="25" r="7" fill="#52e078" stroke="#694008" stroke-width="2.5"/>
+              </g>
+            </svg>
+          </div>
+          <h2 class="finale-title">ВЫ ПРОШЛИ ВСЕ 25 УРОВНЕЙ!</h2>
+          <div class="finale-stats">
+            <div>Время зала 25: <strong id="finale-time">00:00</strong></div>
+            <div>Кристаллы: <strong id="finale-gems">0/0</strong></div>
+          </div>
+          <div class="actions">
+            <button id="btn-finale-boom" class="temple-btn">💥 Ещё конфетти!</button>
+            <button id="btn-finale-retry" class="temple-btn">Переиграть</button>
+            <button id="btn-finale-menu" class="temple-btn primary">К списку залов</button>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer id="ability-bar" class="hidden">
@@ -138,6 +211,6 @@
     </footer>
   </div>
 
-  <script type="module" src="src/main.js?v=6"></script>
+  <script type="module" src="src/main.js?v=7"></script>
 </body>
 </html>

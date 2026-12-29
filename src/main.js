@@ -26,7 +26,141 @@ const overlayTitle = document.getElementById('overlay-title');
 const overlayLevels = document.getElementById('overlay-levels');
 const overlayWin = document.getElementById('overlay-win');
 const overlayDead = document.getElementById('overlay-dead');
+const overlayFinale = document.getElementById('overlay-finale');
+const confettiCanvas = document.getElementById('confetti-canvas');
+const confettiCtx = confettiCanvas ? confettiCanvas.getContext('2d') : null;
 const levelsGrid = document.getElementById('levels-grid');
+
+let confettiPieces = [];
+let confettiRaf = null;
+let confettiSpawnTimer = null;
+
+function stopConfetti() {
+  if (confettiRaf) {
+    cancelAnimationFrame(confettiRaf);
+    confettiRaf = null;
+  }
+  if (confettiSpawnTimer) {
+    clearInterval(confettiSpawnTimer);
+    confettiSpawnTimer = null;
+  }
+  confettiPieces = [];
+  if (confettiCtx && confettiCanvas) {
+    confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+  }
+}
+
+function spawnConfettiBurst(originX, originY, count = 140, power = 1) {
+  if (!confettiCanvas) return;
+  const palette = ['#ff5d28', '#ffcf33', '#2cb8ff', '#5be87d', '#ff4fa3', '#b37dff', '#ffffff', '#ff9b26'];
+  for (let i = 0; i < count; i++) {
+    const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+    const speed = (280 + Math.random() * 680) * power;
+    confettiPieces.push({
+      x: originX,
+      y: originY,
+      vx: Math.cos(angle) * speed + (Math.random() - 0.5) * 220,
+      vy: Math.sin(angle) * speed - Math.random() * 200,
+      w: 8 + Math.random() * 11,
+      h: 5 + Math.random() * 8,
+      color: palette[(Math.random() * palette.length) | 0],
+      rot: Math.random() * Math.PI * 2,
+      vr: (Math.random() - 0.5) * 14,
+      life: 3.8 + Math.random() * 3.0,
+      shape: Math.random() < 0.2 ? 'circle' : 'rect',
+    });
+  }
+}
+
+function launchFinaleConfetti() {
+  stopConfetti();
+  if (!confettiCanvas || !confettiCtx) return;
+
+  const resize = () => {
+    confettiCanvas.width = window.innerWidth;
+    confettiCanvas.height = window.innerHeight;
+  };
+  resize();
+
+  const w = confettiCanvas.width;
+  const h = confettiCanvas.height;
+  // GIANT opening multi-cannon explosion!
+  spawnConfettiBurst(w * 0.5, h * 0.52, 220, 1.25);
+  spawnConfettiBurst(w * 0.12, h * 0.85, 130, 1.15);
+  spawnConfettiBurst(w * 0.88, h * 0.85, 130, 1.15);
+
+  setTimeout(() => {
+    if (!overlayFinale.classList.contains('hidden')) {
+      spawnConfettiBurst(w * 0.25, h * 0.4, 110, 1.0);
+      spawnConfettiBurst(w * 0.75, h * 0.4, 110, 1.0);
+    }
+  }, 260);
+
+  setTimeout(() => {
+    if (!overlayFinale.classList.contains('hidden')) {
+      spawnConfettiBurst(w * 0.5, h * 0.22, 140, 1.05);
+    }
+  }, 540);
+
+  // Continuous party rain!
+  confettiSpawnTimer = setInterval(() => {
+    if (overlayFinale.classList.contains('hidden')) {
+      stopConfetti();
+      return;
+    }
+    const cw = confettiCanvas.width;
+    const ch = confettiCanvas.height;
+    spawnConfettiBurst(Math.random() * cw, -12, 16, 0.35);
+    if (Math.random() < 0.45) {
+      spawnConfettiBurst(Math.random() < 0.5 ? cw * 0.08 : cw * 0.92, ch * 0.88, 35, 0.95);
+    }
+  }, 420);
+
+  let prev = performance.now();
+  const tick = (now) => {
+    if (overlayFinale.classList.contains('hidden')) {
+      stopConfetti();
+      return;
+    }
+    const dt = Math.min(0.05, (now - prev) / 1000);
+    prev = now;
+    if (confettiCanvas.width !== window.innerWidth || confettiCanvas.height !== window.innerHeight) {
+      resize();
+    }
+    confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+
+    for (let i = confettiPieces.length - 1; i >= 0; i--) {
+      const c = confettiPieces[i];
+      c.life -= dt;
+      if (c.life <= 0 || c.y > confettiCanvas.height + 40) {
+        confettiPieces.splice(i, 1);
+        continue;
+      }
+      c.vx *= Math.pow(0.45, dt);
+      c.vy += 420 * dt;
+      c.x += c.vx * dt + Math.sin(now * 0.004 + i) * 18 * dt;
+      c.y += c.vy * dt;
+      c.rot += c.vr * dt;
+
+      confettiCtx.save();
+      confettiCtx.translate(c.x, c.y);
+      confettiCtx.rotate(c.rot);
+      confettiCtx.globalAlpha = Math.min(1, c.life * 0.9);
+      confettiCtx.fillStyle = c.color;
+      if (c.shape === 'circle') {
+        confettiCtx.beginPath();
+        confettiCtx.arc(0, 0, c.w * 0.42, 0, Math.PI * 2);
+        confettiCtx.fill();
+      } else {
+        confettiCtx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h * Math.abs(Math.cos(c.rot * 0.7)));
+      }
+      confettiCtx.restore();
+    }
+
+    confettiRaf = requestAnimationFrame(tick);
+  };
+  confettiRaf = requestAnimationFrame(tick);
+}
 
 const musicSliders = [
   document.getElementById('music-volume'),
@@ -227,6 +361,8 @@ function showOverlay(which) {
   overlayLevels.classList.toggle('hidden', which !== 'levels');
   overlayWin.classList.toggle('hidden', which !== 'win');
   overlayDead.classList.toggle('hidden', which !== 'dead');
+  overlayFinale.classList.toggle('hidden', which !== 'finale');
+  if (which !== 'finale') stopConfetti();
 }
 
 function updatePlayerPills() {
@@ -410,6 +546,24 @@ document.getElementById('btn-dead-menu').addEventListener('click', () => {
   showOverlay('levels');
 });
 
+document.getElementById('btn-finale-boom')?.addEventListener('click', () => {
+  audio.unlock();
+  audio.consume([{ type: 'finale' }]);
+  if (confettiCanvas) {
+    spawnConfettiBurst(confettiCanvas.width * 0.5, confettiCanvas.height * 0.5, 220, 1.3);
+    spawnConfettiBurst(confettiCanvas.width * 0.15, confettiCanvas.height * 0.85, 130, 1.15);
+    spawnConfettiBurst(confettiCanvas.width * 0.85, confettiCanvas.height * 0.85, 130, 1.15);
+  }
+});
+document.getElementById('btn-finale-retry')?.addEventListener('click', () => startLevel(currentLevelIdx));
+document.getElementById('btn-finale-menu')?.addEventListener('click', () => {
+  renderLevelsGrid();
+  mode = 'levels';
+  hud.classList.add('hidden');
+  abilityBar.classList.add('hidden');
+  showOverlay('levels');
+});
+
 // Keyboard handling
 window.addEventListener('keydown', (e) => {
   audio.unlock();
@@ -481,14 +635,22 @@ function loop(ts) {
         };
         saveJson(STORAGE_KEY, progress);
       }
-      document.getElementById('win-title').textContent =
-        currentLevelIdx + 1 === LEVELS.length ? 'Все 25 залов пройдены! Браво!' : `Зал ${lvlId} пройден!`;
-      document.getElementById('win-subtitle').textContent = state.level.title;
-      document.getElementById('win-time').textContent = fmtTime(state.time);
-      document.getElementById('win-gems').textContent = `${state.gemsCollected}/${state.gemsTotal}`;
-      document.getElementById('btn-win-next').textContent =
-        currentLevelIdx + 1 < LEVELS.length ? 'Следующий зал' : 'К списку залов';
-      showOverlay('win');
+      if (currentLevelIdx + 1 === LEVELS.length) {
+        document.getElementById('finale-time').textContent = fmtTime(state.time);
+        document.getElementById('finale-gems').textContent = `${state.gemsCollected}/${state.gemsTotal}`;
+        hud.classList.add('hidden');
+        abilityBar.classList.add('hidden');
+        showOverlay('finale');
+        audio.consume([{ type: 'finale' }]);
+        launchFinaleConfetti();
+      } else {
+        document.getElementById('win-title').textContent = `Зал ${lvlId} пройден!`;
+        document.getElementById('win-subtitle').textContent = state.level.title;
+        document.getElementById('win-time').textContent = fmtTime(state.time);
+        document.getElementById('win-gems').textContent = `${state.gemsCollected}/${state.gemsTotal}`;
+        document.getElementById('btn-win-next').textContent = 'Следующий зал';
+        showOverlay('win');
+      }
     }
 
     if (state.status === 'dead' && !lastDeadShown && state.deadTimer > 0.45) {
