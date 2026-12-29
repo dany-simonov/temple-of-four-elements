@@ -705,106 +705,6 @@ kbd {
   z-index: 6;
 }
 
-.finale-flags {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-  overflow: hidden;
-}
-
-.flag-float {
-  position: absolute;
-  display: flex;
-  align-items: flex-start;
-  opacity: 0.78;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
-}
-
-.flag-pole {
-  display: block;
-  width: 4px;
-  height: 62px;
-  background: linear-gradient(180deg, #e5d8b8, #7b6642);
-  border-radius: 3px;
-}
-
-.flag-cloth {
-  display: block;
-  width: 58px;
-  height: 36px;
-  margin-top: 2px;
-  background: linear-gradient(135deg, #ffffff 0%, #eaeaea 55%, #d6dcd2 100%);
-  border-radius: 2px 10px 6px 2px;
-  transform-origin: left center;
-  animation: flagWave 0.65s ease-in-out infinite alternate;
-  box-shadow: inset -6px 0 12px rgba(0, 0, 0, 0.08);
-}
-
-.flag-float.f1 { top: 10%; animation: flagFlyRight 13s linear infinite; transform: scale(1.0); }
-.flag-float.f2 { top: 26%; animation: flagFlyLeft 16s linear infinite -4s; transform: scale(0.88); }
-.flag-float.f3 { top: 44%; animation: flagFlyRight 18s linear infinite -9s; transform: scale(1.15); }
-.flag-float.f4 { top: 62%; animation: flagFlyLeft 14s linear infinite -2s; transform: scale(0.8); }
-.flag-float.f5 { top: 18%; animation: flagFlyRight 21s linear infinite -12s; transform: scale(0.7); opacity: 0.58; }
-.flag-float.f6 { top: 72%; animation: flagFlyRight 15s linear infinite -7s; transform: scale(0.95); }
-
-@keyframes flagWave {
-  0% { transform: skewY(-6deg) scaleX(0.92); }
-  100% { transform: skewY(7deg) scaleX(1.06); }
-}
-
-@keyframes flagFlyRight {
-  0% { left: -120px; transform: translateY(0) rotate(-6deg); }
-  25% { transform: translateY(-20px) rotate(4deg); }
-  50% { transform: translateY(12px) rotate(-5deg); }
-  75% { transform: translateY(-14px) rotate(5deg); }
-  100% { left: calc(100vw + 120px); transform: translateY(0) rotate(-6deg); }
-}
-
-@keyframes flagFlyLeft {
-  0% { left: calc(100vw + 120px); transform: translateY(0) rotate(6deg); }
-  25% { transform: translateY(18px) rotate(-4deg); }
-  50% { transform: translateY(-16px) rotate(5deg); }
-  75% { transform: translateY(10px) rotate(-5deg); }
-  100% { left: -120px; transform: translateY(0) rotate(6deg); }
-}
-
-/* Toxic green drifting fog */
-.green-fog {
-  position: absolute;
-  left: -15%;
-  right: -15%;
-  bottom: -4%;
-  pointer-events: none;
-  border-radius: 50%;
-  filter: blur(22px);
-}
-
-.green-fog.fog-back {
-  height: 48vh;
-  z-index: 2;
-  background:
-    radial-gradient(ellipse at 20% 70%, rgba(105, 235, 70, 0.38) 0%, transparent 55%),
-    radial-gradient(ellipse at 52% 80%, rgba(80, 215, 55, 0.46) 0%, transparent 60%),
-    radial-gradient(ellipse at 82% 70%, rgba(120, 240, 80, 0.36) 0%, transparent 55%);
-  animation: fogDrift 11s ease-in-out infinite alternate;
-}
-
-.green-fog.fog-front {
-  height: 26vh;
-  z-index: 5;
-  background:
-    radial-gradient(ellipse at 30% 90%, rgba(130, 248, 82, 0.36) 0%, transparent 55%),
-    radial-gradient(ellipse at 70% 85%, rgba(92, 224, 60, 0.34) 0%, transparent 58%);
-  animation: fogDrift 8.5s ease-in-out infinite alternate-reverse;
-}
-
-@keyframes fogDrift {
-  0% { transform: translateX(-6%) translateY(0) scaleY(1); opacity: 0.72; }
-  50% { transform: translateX(4%) translateY(-14px) scaleY(1.12); opacity: 0.94; }
-  100% { transform: translateX(8%) translateY(-6px) scaleY(1.04); opacity: 0.78; }
-}
-
 .finale-rays {
   position: absolute;
   width: 160vmax;
@@ -833,19 +733,194 @@ kbd {
   text-align: center;
 }
 
-.finale-poop-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.finale-stage-row {
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2.5vw, 44px);
+  position: relative;
+}
+
+/* Golden Royal Trumpets flanking the King */
+.trumpet-wrap {
+  flex: 0 0 auto;
+  width: clamp(95px, 16vw, 220px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.55));
+}
+
+.trumpet-left .royal-trumpet {
+  transform: rotate(-10deg);
+}
+
+.trumpet-right .royal-trumpet {
+  transform: scaleX(-1) rotate(-10deg);
+}
+
+.royal-trumpet {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.horn-waves {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.trumpet-wrap.playing .horn-waves {
+  opacity: 1;
+  animation: hornWavePulse 0.35s ease-in-out infinite alternate;
+}
+
+.trumpet-wrap.playing {
+  animation: trumpetBlast 0.28s ease-in-out infinite alternate;
+}
+
+@keyframes trumpetBlast {
+  0% { transform: scale(1) translateY(0); }
+  100% { transform: scale(1.07) translateY(-6px); }
+}
+
+@keyframes hornWavePulse {
+  0% { opacity: 0.45; transform: translateX(0); }
+  100% { opacity: 1; transform: translateX(6px); }
+}
+
+/* White surrender banners sliding out from behind the poop! */
+.banner-stand {
+  position: absolute;
+  bottom: 12%;
+  z-index: 1;
+  transform-origin: bottom center;
+  pointer-events: none;
+}
+
+.banner-left {
+  left: 50%;
+  margin-left: -34px;
+  animation: bannerExtendLeft 1.1s cubic-bezier(0.22, 1.35, 0.36, 1) 0.55s both;
+}
+
+.banner-right {
+  left: 50%;
+  margin-left: 26px;
+  animation: bannerExtendRight 1.1s cubic-bezier(0.22, 1.35, 0.36, 1) 0.7s both;
+}
+
+.banner-pole {
+  width: 8px;
+  height: min(50vh, 420px);
+  background: linear-gradient(90deg, #b89a64, #fff0b8, #7d6232);
+  border-radius: 5px;
+  position: relative;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.banner-pole::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: -5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff4b8, #d4961a 70%, #7d4e08);
+  border: 2px solid #593506;
+}
+
+.banner-flag {
+  position: absolute;
+  top: 10px;
+  width: clamp(92px, 12vw, 156px);
+  height: clamp(60px, 9vw, 102px);
+  background: linear-gradient(135deg, #ffffff 0%, #f1f3ee 52%, #d9ded4 100%);
+  border: 2px solid #c5c9be;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35), inset -12px 0 18px rgba(0, 0, 0, 0.08);
+  transform-origin: left center;
+}
+
+.banner-left .banner-flag {
+  right: 8px;
+  left: auto;
+  border-radius: 8px 2px 2px 14px;
+  transform-origin: right center;
+  animation: bannerWaveLeft 1.05s ease-in-out infinite alternate;
+}
+
+.banner-right .banner-flag {
+  left: 8px;
+  border-radius: 2px 8px 14px 2px;
+  animation: bannerWaveRight 1.15s ease-in-out infinite alternate;
+}
+
+@keyframes bannerExtendLeft {
+  0% { transform: translateX(30px) rotate(0deg) scale(0.35); opacity: 0; }
+  100% { transform: translateX(calc(-1 * clamp(110px, 14vw, 195px))) rotate(-24deg) scale(1); opacity: 1; }
+}
+
+@keyframes bannerExtendRight {
+  0% { transform: translateX(-30px) rotate(0deg) scale(0.35); opacity: 0; }
+  100% { transform: translateX(clamp(110px, 14vw, 195px)) rotate(24deg) scale(1); opacity: 1; }
+}
+
+@keyframes bannerWaveLeft {
+  0% { transform: skewY(5deg) scaleX(0.95); }
+  100% { transform: skewY(-6deg) scaleX(1.04); }
+}
+
+@keyframes bannerWaveRight {
+  0% { transform: skewY(-5deg) scaleX(0.95); }
+  100% { transform: skewY(6deg) scaleX(1.04); }
+}
+
+/* Fart green fog — INVISIBLE by default, bursts out ONLY when scratching! */
+.fart-fog {
+  position: absolute;
+  left: 50%;
+  bottom: 4%;
+  width: min(76vw, 720px);
+  height: min(44vh, 360px);
+  transform: translateX(-50%) scale(0.5);
+  border-radius: 50%;
+  filter: blur(26px);
+  background:
+    radial-gradient(ellipse at 32% 68%, rgba(118, 240, 62, 0.72) 0%, transparent 52%),
+    radial-gradient(ellipse at 68% 66%, rgba(92, 224, 48, 0.72) 0%, transparent 52%),
+    radial-gradient(ellipse at 50% 48%, rgba(155, 255, 92, 0.65) 0%, transparent 56%);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+  transition: opacity 1.1s ease-out, transform 1.2s ease-out;
+}
+
+.fart-fog.active {
+  opacity: 0.95;
+  transform: translateX(-50%) scale(1.18) translateY(-18px);
+  transition: opacity 0.14s ease-out, transform 0.25s ease-out;
+}
+
+.finale-poop-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 1 auto;
+  min-height: 0;
+  height: 100%;
   animation: poopPopIn 0.7s cubic-bezier(0.22, 1.5, 0.36, 1) both;
 }
 
 .finale-poop {
-  height: min(62vh, 590px);
-  max-width: 90vw;
+  position: relative;
+  z-index: 3;
+  height: min(60vh, 560px);
+  max-width: 62vw;
   width: auto;
   cursor: grab;
   filter: drop-shadow(0 18px 42px rgba(0, 0, 0, 0.65));

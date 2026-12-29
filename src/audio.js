@@ -267,8 +267,10 @@ export class TempleAudio {
           break;
         }
         case 'scratch': {
-          this.playNoise(0.09, 1700 + Math.random() * 800, 0.08, 'bandpass');
+          this.playNoise(0.11, 1600 + Math.random() * 800, 0.08, 'bandpass');
           this.playTone(220 + Math.random() * 140, 340 + Math.random() * 160, 0.08, 'triangle', 0.06);
+          // Soft bubbly fart puff on scratch!
+          this.playTone(95 + Math.random() * 25, 52 + Math.random() * 15, 0.24, 'sawtooth', 0.065, 0.02);
           break;
         }
         case 'flybuzz': {
@@ -276,51 +278,67 @@ export class TempleAudio {
           break;
         }
         case 'finale': {
-          // Massive confetti cannon boom + snare roll + HUGE royal brass fanfare!
-          this.playTone(150, 30, 0.6, 'sawtooth', 0.24, 0);
-          this.playTone(92, 22, 0.78, 'sine', 0.3, 0);
-          this.playNoise(0.6, 480, 0.2, 'lowpass');
-          this.playNoise(0.4, 2100, 0.14, 'bandpass');
-          // Secondary cannons
+          // Massive confetti cannon boom + snare roll + SOLEMN ROYAL TRUMPET!
+          this.playTone(150, 30, 0.6, 'sawtooth', 0.22, 0);
+          this.playTone(92, 22, 0.78, 'sine', 0.28, 0);
+          this.playNoise(0.6, 480, 0.18, 'lowpass');
+          this.playNoise(0.4, 2100, 0.13, 'bandpass');
           setTimeout(() => {
-            this.playTone(142, 34, 0.44, 'sawtooth', 0.18, 0);
-            this.playNoise(0.36, 1500, 0.13, 'bandpass');
+            this.playTone(142, 34, 0.44, 'sawtooth', 0.16, 0);
+            this.playNoise(0.36, 1500, 0.12, 'bandpass');
           }, 260);
-          setTimeout(() => {
-            this.playTone(168, 36, 0.48, 'sawtooth', 0.18, 0);
-            this.playNoise(0.38, 1700, 0.13, 'bandpass');
-          }, 520);
           // Snare roll buildup
           for (let i = 0; i < 10; i++) {
             this.playTone(190, 120, 0.045, 'triangle', 0.04 + i * 0.008, 0.04 + i * 0.05);
           }
-          // Sparkle pops
-          for (let i = 0; i < 14; i++) {
-            const delay = 0.08 + i * 0.08 + Math.random() * 0.04;
-            this.playTone(680 + Math.random() * 920, 1450 + Math.random() * 750, 0.085, 'triangle', 0.055, delay);
-          }
-          // Big Royal Brass Fanfare (C major triumphant chords!)
-          const fanfare = [
-            [[392.0, 493.88], 0.14, 0.14],
-            [[392.0, 493.88], 0.14, 0.29],
-            [[392.0, 493.88], 0.14, 0.44],
-            [[523.25, 392.0, 329.63], 0.54, 0.60],
-            [[440.0, 523.25], 0.18, 1.16],
-            [[493.88, 587.33], 0.18, 1.36],
-            [[523.25, 659.25, 783.99], 0.95, 1.56],
-            // Extra high triumphant chord
-            [[523.25, 659.25, 783.99, 1046.5], 1.15, 2.55],
-          ];
-          for (const [freqs, d, t] of fanfare) {
-            for (const f of freqs) {
-              this.playTone(f, f * 1.005, d, 'sawtooth', 0.06, t);
-              this.playTone(f, f, d, 'triangle', 0.09, t);
+          // Authentic solemn brass trumpet synthesizer (detuned sawtooth through warm lowpass filter!)
+          const playTrumpet = (freq, dur, delay, vol = 0.14) => {
+            if (this.sfxMuted || !this.ctx || !this.sfxGain) return;
+            const t0 = this.ctx.currentTime + delay;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(600, t0);
+            filter.frequency.exponentialRampToValueAtTime(2400, t0 + 0.06);
+            filter.frequency.exponentialRampToValueAtTime(1450, t0 + dur);
+            filter.Q.value = 1.6;
+
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.0001, t0);
+            g.gain.linearRampToValueAtTime(vol, t0 + 0.04);
+            g.gain.setValueAtTime(vol * 0.88, t0 + Math.max(0.06, dur - 0.09));
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+            for (const detune of [-4, 4]) {
+              const osc = this.ctx.createOscillator();
+              osc.type = 'sawtooth';
+              osc.frequency.setValueAtTime(freq, t0);
+              osc.detune.value = detune;
+              osc.connect(filter);
+              osc.start(t0);
+              osc.stop(t0 + dur + 0.03);
             }
-            // Royal bass hit
-            this.playTone(freqs[0] * 0.25, freqs[0] * 0.25, d, 'sawtooth', 0.05, t);
-          }
-          // Cymbal shimmer on final chord
-          this.playNoise(1.2, 4800, 0.065, 'highpass');
+            filter.connect(g);
+            g.connect(this.sfxGain);
+          };
+
+          // Solemn royal trumpet call! (G4 G4 G4 | C5 — | D5 E5 | G5 — — | C6 chord!)
+          const call = [
+            [392.0, 0.16, 0.25, 0.13],
+            [392.0, 0.16, 0.43, 0.13],
+            [392.0, 0.16, 0.61, 0.13],
+            [523.25, 0.56, 0.80, 0.16],
+            [587.33, 0.20, 1.40, 0.14],
+            [659.25, 0.20, 1.62, 0.14],
+            [783.99, 0.90, 1.85, 0.17],
+            [523.25, 0.90, 1.85, 0.09],
+            [659.25, 0.90, 1.85, 0.08],
+            [1046.5, 1.15, 2.78, 0.14],
+            [783.99, 1.15, 2.78, 0.10],
+            [523.25, 1.15, 2.78, 0.10],
+          ];
+          for (const [f, d, t, v] of call) playTrumpet(f, d, t, v);
+          // Cymbal shimmer on final brass hold
+          this.playNoise(1.25, 5000, 0.06, 'highpass');
           break;
         }
       }

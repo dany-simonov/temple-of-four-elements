@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Храм Четырёх Стихий — Игра на двоих</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=10" />
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=11" />
+  <link rel="stylesheet" href="style.css?v=11" />
 </head>
 <body>
   <div id="app">
@@ -135,21 +135,51 @@
       <!-- Grand Finale Crowned Poop + Confetti Explosion Overlay -->
       <section id="overlay-finale" class="overlay finale-overlay hidden">
         <div class="finale-rays"></div>
-        <!-- Waving white surrender flags flying across background! -->
-        <div class="finale-flags" aria-hidden="true">
-          <div class="flag-float f1"><span class="flag-pole"></span><span class="flag-cloth"></span></div>
-          <div class="flag-float f2"><span class="flag-pole"></span><span class="flag-cloth"></span></div>
-          <div class="flag-float f3"><span class="flag-pole"></span><span class="flag-cloth"></span></div>
-          <div class="flag-float f4"><span class="flag-pole"></span><span class="flag-cloth"></span></div>
-          <div class="flag-float f5"><span class="flag-pole"></span><span class="flag-cloth"></span></div>
-          <div class="flag-float f6"><span class="flag-pole"></span><span class="flag-cloth"></span></div>
-        </div>
-        <!-- Drifting toxic green fog! -->
-        <div class="green-fog fog-back" aria-hidden="true"></div>
         <canvas id="confetti-canvas"></canvas>
         <div class="finale-content">
-          <div class="finale-poop-wrap">
-            <svg id="finale-poop-svg" class="finale-poop" viewBox="0 0 360 390" xmlns="http://www.w3.org/2000/svg" role="button" aria-label="Почеши короля!" title="Кликай или погладь, чтобы почесать!">
+          <div class="finale-stage-row">
+            <!-- Left Golden Royal Trumpet -->
+            <div class="trumpet-wrap trumpet-left" id="trumpet-left" aria-hidden="true">
+              <svg viewBox="0 0 180 120" class="royal-trumpet" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <linearGradient id="hornGold" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#fff1a6"/>
+                    <stop offset="45%" stop-color="#f2b82e"/>
+                    <stop offset="100%" stop-color="#9e6009"/>
+                  </linearGradient>
+                </defs>
+                <!-- Royal cloth banner hanging from horn -->
+                <path d="M58 64 L106 64 L106 108 L82 96 L58 108 Z" fill="#fff7e6" stroke="#b57d18" stroke-width="3"/>
+                <circle cx="82" cy="82" r="7" fill="#e8a82e"/>
+                <!-- Mouthpiece + tube -->
+                <rect x="8" y="50" width="12" height="14" rx="4" fill="url(#hornGold)" stroke="#5c3605" stroke-width="2.5"/>
+                <path d="M18 53 L112 48 L156 18 L156 96 L112 66 L18 61 Z" fill="url(#hornGold)" stroke="#5c3605" stroke-width="3.5" stroke-linejoin="round"/>
+                <!-- Bell rim -->
+                <ellipse cx="156" cy="57" rx="10" ry="39" fill="#5e3406" stroke="#ffdf7a" stroke-width="3.5"/>
+                <path d="M36 49 L36 65 M48 48 L48 66 M92 49 L92 65" stroke="#fff3b5" stroke-width="3"/>
+                <!-- Sound blast rings -->
+                <g class="horn-waves">
+                  <path d="M168 38 Q180 57 168 76" fill="none" stroke="#ffe27a" stroke-width="3.5" stroke-linecap="round"/>
+                  <path d="M174 26 Q192 57 174 88" fill="none" stroke="#fff2b8" stroke-width="2.5" stroke-linecap="round"/>
+                </g>
+              </svg>
+            </div>
+
+            <div class="finale-poop-wrap">
+              <!-- White surrender banners sliding out from behind the poop! -->
+              <div class="banner-stand banner-left" aria-hidden="true">
+                <div class="banner-pole"></div>
+                <div class="banner-flag"></div>
+              </div>
+              <div class="banner-stand banner-right" aria-hidden="true">
+                <div class="banner-pole"></div>
+                <div class="banner-flag"></div>
+              </div>
+
+              <!-- Fart / toxic green fog: hidden until scratched! -->
+              <div id="fart-fog" class="fart-fog" aria-hidden="true"></div>
+
+              <svg id="finale-poop-svg" class="finale-poop" viewBox="0 0 360 390" xmlns="http://www.w3.org/2000/svg" role="button" aria-label="Почеши короля!" title="Кликай или погладь, чтобы почесать!">
               <defs>
                 <linearGradient id="poopGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stop-color="#9e6334"/>
@@ -201,7 +231,24 @@
                 <circle cx="0" cy="25" r="9" fill="#ff4f6d" stroke="#694008" stroke-width="2.5"/>
                 <circle cx="46" cy="25" r="7" fill="#52e078" stroke="#694008" stroke-width="2.5"/>
               </g>
-            </svg>
+              </svg>
+            </div>
+
+            <!-- Right Golden Royal Trumpet (mirrored) -->
+            <div class="trumpet-wrap trumpet-right" id="trumpet-right" aria-hidden="true">
+              <svg viewBox="0 0 180 120" class="royal-trumpet" xmlns="http://www.w3.org/2000/svg">
+                <path d="M58 64 L106 64 L106 108 L82 96 L58 108 Z" fill="#fff7e6" stroke="#b57d18" stroke-width="3"/>
+                <circle cx="82" cy="82" r="7" fill="#e8a82e"/>
+                <rect x="8" y="50" width="12" height="14" rx="4" fill="url(#hornGold)" stroke="#5c3605" stroke-width="2.5"/>
+                <path d="M18 53 L112 48 L156 18 L156 96 L112 66 L18 61 Z" fill="url(#hornGold)" stroke="#5c3605" stroke-width="3.5" stroke-linejoin="round"/>
+                <ellipse cx="156" cy="57" rx="10" ry="39" fill="#5e3406" stroke="#ffdf7a" stroke-width="3.5"/>
+                <path d="M36 49 L36 65 M48 48 L48 66 M92 49 L92 65" stroke="#fff3b5" stroke-width="3"/>
+                <g class="horn-waves">
+                  <path d="M168 38 Q180 57 168 76" fill="none" stroke="#ffe27a" stroke-width="3.5" stroke-linecap="round"/>
+                  <path d="M174 26 Q192 57 174 88" fill="none" stroke="#fff2b8" stroke-width="2.5" stroke-linecap="round"/>
+                </g>
+              </svg>
+            </div>
           </div>
           <h2 class="finale-title">ВЫ ПРОШЛИ ВСЕ 25 УРОВНЕЙ!</h2>
           <p class="finale-hall">Вы включены в Зал Великого Говна! 👑</p>
@@ -211,12 +258,11 @@
             <div>Кристаллы: <strong id="finale-gems">0/0</strong></div>
           </div>
           <div class="actions">
-            <button id="btn-finale-boom" class="temple-btn">💥 Фанфары и конфетти!</button>
+            <button id="btn-finale-boom" class="temple-btn">🎺 Трубы и конфетти!</button>
             <button id="btn-finale-retry" class="temple-btn">Переиграть</button>
             <button id="btn-finale-menu" class="temple-btn primary">К списку залов</button>
           </div>
         </div>
-        <div class="green-fog fog-front" aria-hidden="true"></div>
       </section>
     </main>
 
@@ -227,6 +273,6 @@
     </footer>
   </div>
 
-  <script type="module" src="src/main.js?v=10"></script>
+  <script type="module" src="src/main.js?v=11"></script>
 </body>
 </html>

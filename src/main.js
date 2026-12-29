@@ -59,6 +59,32 @@ function initFlies() {
   }
 }
 
+let fartTimer = null;
+let trumpetTimer = null;
+
+function triggerTrumpets(ms = 3900) {
+  const tl = document.getElementById('trumpet-left');
+  const tr = document.getElementById('trumpet-right');
+  tl?.classList.add('playing');
+  tr?.classList.add('playing');
+  clearTimeout(trumpetTimer);
+  trumpetTimer = setTimeout(() => {
+    tl?.classList.remove('playing');
+    tr?.classList.remove('playing');
+  }, ms);
+}
+
+function triggerFartFog() {
+  const fog = document.getElementById('fart-fog');
+  if (!fog) return;
+  fog.classList.add('active');
+  clearTimeout(fartTimer);
+  // Stays puffy while scratching, then fades out cleanly!
+  fartTimer = setTimeout(() => {
+    fog.classList.remove('active');
+  }, 650);
+}
+
 function spawnScratchBurst(clientX, clientY) {
   if (!confettiCanvas) return;
   const now = performance.now();
@@ -68,6 +94,8 @@ function spawnScratchBurst(clientX, clientY) {
   scratchCount += 1;
   const counterEl = document.getElementById('scratch-count');
   if (counterEl) counterEl.textContent = String(scratchCount);
+
+  triggerFartFog();
 
   const poopSvg = document.getElementById('finale-poop-svg');
   if (poopSvg) {
@@ -141,6 +169,11 @@ function stopConfetti() {
     clearInterval(confettiSpawnTimer);
     confettiSpawnTimer = null;
   }
+  clearTimeout(fartTimer);
+  clearTimeout(trumpetTimer);
+  document.getElementById('fart-fog')?.classList.remove('active');
+  document.getElementById('trumpet-left')?.classList.remove('playing');
+  document.getElementById('trumpet-right')?.classList.remove('playing');
   confettiPieces = [];
   finaleFlies = [];
   if (confettiCtx && confettiCanvas) {
@@ -367,6 +400,7 @@ function openFinaleCelebration() {
   showOverlay('finale');
   audio.unlock();
   audio.consume([{ type: 'finale' }]);
+  triggerTrumpets(4000);
   launchFinaleConfetti();
 }
 
@@ -715,6 +749,7 @@ document.getElementById('btn-dead-menu').addEventListener('click', () => {
 document.getElementById('btn-finale-boom')?.addEventListener('click', () => {
   audio.unlock();
   audio.consume([{ type: 'finale' }]);
+  triggerTrumpets(4000);
   if (confettiCanvas) {
     spawnConfettiBurst(confettiCanvas.width * 0.5, confettiCanvas.height * 0.5, 220, 1.3);
     spawnConfettiBurst(confettiCanvas.width * 0.15, confettiCanvas.height * 0.85, 130, 1.15);
