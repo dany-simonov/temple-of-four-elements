@@ -504,7 +504,8 @@ function resolveEntityY(state, ent, dy, isBox = false) {
 
   for (const s of getSolidRects(state, ent)) {
     if (!rectsOverlap(ent, s)) continue;
-    if (dy >= 0 && prevBottom <= s.y + 12) {
+    const landTol = s.kind === 'platform' ? 18 : 12;
+    if (dy >= 0 && prevBottom <= s.y + landTol) {
       ent.y = s.y - ent.h;
       ent.vy = 0;
       ent.onGround = true;

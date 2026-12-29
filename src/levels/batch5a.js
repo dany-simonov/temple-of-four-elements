@@ -201,7 +201,7 @@ export const BATCH_5A = [
       { col: 10, row: 6, heavy: true },
     ],
     platforms: [
-      { col: 3,  row: 11, w: 2, toCol: 3,  toRow: 7,  speed: 0.55, mode: 'loop' },
+      { col: 3,  row: 12, w: 2, toCol: 3,  toRow: 7,  speed: 0.45, mode: 'loop' },
       { col: 9,  row: 13, w: 2, toCol: 13, toRow: 13, speed: 0.52, initialProgress: 0.0,  mode: 'loop' },
       { col: 16, row: 13, w: 2, toCol: 21, toRow: 13, speed: 0.52, initialProgress: 0.55, mode: 'loop' },
       { col: 13, row: 7,  w: 3, toCol: 15, toRow: 7,  group: 'amber', speed: 0.65, mode: 'hold' },
