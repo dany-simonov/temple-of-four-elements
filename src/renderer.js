@@ -411,30 +411,44 @@ export class TempleRenderer {
     ctx.textBaseline = 'middle';
     for (const h of state.hints) {
       const hx = h.col * TILE;
+      // Lift slightly so carved temple inscriptions float cleanly above characters' heads
       const hy = h.row * TILE;
       ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
       const wMain = ctx.measureText(h.text).width;
       ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
       const wSub = h.sub ? ctx.measureText(h.sub).width : 0;
-      const tw = Math.max(Math.max(wMain, wSub) + 26, 120);
-      const boxH = h.sub ? 42 : 26;
+      const lineW = Math.max(wMain, wSub) + 20;
 
-      // Subtle stone-engraved plaque (NOT neon card)
-      ctx.fillStyle = 'rgba(18, 16, 12, 0.56)';
-      ctx.strokeStyle = 'rgba(220, 195, 140, 0.28)';
-      ctx.lineWidth = 1.2;
-      this.roundRect(ctx, hx - tw / 2, hy - boxH / 2, tw, boxH, 7);
-      ctx.fill();
+      // Clean carved-wall inscription (like Fireboy & Watergirl — NO heavy dark box!)
+      const half = lineW / 2;
+      const ruleY = h.sub ? hy + 19 : hy + 11;
+      const grad = ctx.createLinearGradient(hx - half, 0, hx + half, 0);
+      grad.addColorStop(0, 'rgba(231, 196, 120, 0)');
+      grad.addColorStop(0.2, 'rgba(231, 196, 120, 0.45)');
+      grad.addColorStop(0.5, 'rgba(231, 196, 120, 0.72)');
+      grad.addColorStop(0.8, 'rgba(231, 196, 120, 0.45)');
+      grad.addColorStop(1, 'rgba(231, 196, 120, 0)');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(hx - half, ruleY);
+      ctx.lineTo(hx + half, ruleY);
       ctx.stroke();
 
-      ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = '#f2e6c8';
-      ctx.fillText(h.text, hx, h.sub ? hy - 8 : hy);
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 1.5;
+
+      ctx.font = '700 13.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = '#f5e8c2';
+      ctx.fillText(h.text, hx, h.sub ? hy - 6 : hy);
       if (h.sub) {
-        ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
-        ctx.fillStyle = '#cbb88d';
+        ctx.font = '500 11.5px "Segoe UI", system-ui, sans-serif';
+        ctx.fillStyle = '#d6c192';
         ctx.fillText(h.sub, hx, hy + 10);
       }
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
     }
     ctx.restore();
   }
@@ -1114,17 +1128,17 @@ export class TempleRenderer {
       ctx.fill();
     }
 
-    // Active player indicator floating diamond
+    // Active player indicator floating diamond (raised clear of Fire's flame hair!)
     if (isActive) {
-      const indY = p.y - 16 + Math.sin(state.time * 5) * 2.5;
+      const indY = p.y - 23 + Math.sin(state.time * 5) * 2.2;
       ctx.fillStyle = meta.light;
       ctx.strokeStyle = '#18140f';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(cx, indY - 5);
-      ctx.lineTo(cx + 5, indY);
-      ctx.lineTo(cx, indY + 5);
-      ctx.lineTo(cx - 5, indY);
+      ctx.moveTo(cx, indY - 4.5);
+      ctx.lineTo(cx + 4.5, indY);
+      ctx.lineTo(cx, indY + 4.5);
+      ctx.lineTo(cx - 4.5, indY);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();

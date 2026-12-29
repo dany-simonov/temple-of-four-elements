@@ -4,25 +4,26 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Храм Четырёх Стихий — Игра на двоих</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div id="app">
     <header id="hud" class="hidden">
       <div class="hud-left">
-        <button id="btn-menu" class="icon-btn" title="К списку уровней">☰</button>
+        <button id="btn-menu" class="icon-btn" title="К списку уровней (Esc)">☰</button>
         <div class="level-badge">
-          <span id="hud-level-num">1</span>
+          <span id="hud-level-num">1/25</span>
           <span id="hud-level-title">Первые шаги</span>
         </div>
       </div>
 
       <div class="hud-center">
-        <div class="hud-stat">
+        <div class="hud-stat" title="Кристаллы">
           <span class="stat-icon">◆</span>
           <span id="hud-gems">0/0</span>
         </div>
-        <div class="hud-stat">
+        <div class="hud-stat" title="Время">
           <span class="stat-icon">⏱</span>
           <span id="hud-time">00:00</span>
         </div>
@@ -31,8 +32,13 @@
       <div class="hud-right">
         <div id="hud-p1" class="player-pill"></div>
         <div id="hud-p2" class="player-pill"></div>
+        <div class="music-control" title="Громкость музыки">
+          <button id="btn-music" class="icon-btn small-icon" title="Музыка вкл/выкл">♪</button>
+          <input id="music-volume" type="range" min="0" max="100" value="35" aria-label="Громкость музыки" />
+        </div>
+        <button id="btn-mute" class="icon-btn" title="Звуки эффектов">🔊</button>
         <button id="btn-restart" class="icon-btn" title="Перезапуск (R)">↻</button>
-        <button id="btn-mute" class="icon-btn" title="Звук">🔊</button>
+        <button id="btn-fullscreen" class="icon-btn" title="Полный экран (F)">⛶</button>
       </div>
     </header>
 
@@ -68,18 +74,29 @@
 
           <div class="actions">
             <button id="btn-play" class="temple-btn primary">Играть</button>
-            <button id="btn-levels" class="temple-btn">Уровни (20)</button>
+            <button id="btn-levels" class="temple-btn">Уровни (25)</button>
+            <button id="btn-title-fullscreen" class="temple-btn">⛶ Полный экран</button>
           </div>
-          <p class="hint-foot">На уровнях 1–2 только Огонь и Вода · Земля с 3-го · Воздух с 5-го · Все 4 с 6-го!</p>
+          <p class="hint-foot">Залы открываются по очереди · Уровни 21–25 — сложное испытание мастеров!</p>
         </div>
       </section>
 
-      <!-- Level Select Overlay -->
-      <section id="overlay-levels" class="overlay hidden">
-        <div class="temple-card levels-card">
+      <!-- Fullscreen Level Select Overlay -->
+      <section id="overlay-levels" class="overlay levels-overlay hidden">
+        <div class="levels-shell">
           <div class="card-head">
-            <h2>Залы Храма (20 уровней)</h2>
-            <button id="btn-levels-back" class="temple-btn small">Назад</button>
+            <div>
+              <h2>Залы Храма</h2>
+              <p class="levels-sub">Пройди текущий зал, чтобы открыть следующий · Залы 21–25 — сложные</p>
+            </div>
+            <div class="head-actions">
+              <div class="music-control light" title="Громкость музыки">
+                <button id="btn-music-menu" class="icon-btn small-icon" title="Музыка вкл/выкл">♪</button>
+                <input id="music-volume-menu" type="range" min="0" max="100" value="35" aria-label="Громкость музыки" />
+              </div>
+              <button id="btn-levels-fullscreen" class="temple-btn small">⛶ Экран</button>
+              <button id="btn-levels-back" class="temple-btn small">Назад</button>
+            </div>
           </div>
           <div id="levels-grid" class="levels-grid"></div>
         </div>
@@ -116,7 +133,7 @@
 
     <footer id="ability-bar" class="hidden">
       <div id="bar-p1" class="bar-side"></div>
-      <div class="bar-mid">R — перезапуск • Esc — уровни</div>
+      <div class="bar-mid">R — перезапуск • F — полный экран • Esc — уровни</div>
       <div id="bar-p2" class="bar-side"></div>
     </footer>
   </div>

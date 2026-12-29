@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#211c14" stroke="#e7c478" stroke-width="3"/>
+  <!-- Outer temple diamond -->
+  <polygon points="32,7 57,32 32,57 7,32" fill="#17140e" stroke="#8b7448" stroke-width="2"/>
+  <!-- 4 Elemental quadrants -->
+  <!-- Fire (top-left) -->
+  <path d="M32 32 L11 32 L32 11 Z" fill="#ff5d28"/>
+  <!-- Water (top-right) -->
+  <path d="M32 32 L32 11 L53 32 Z" fill="#2cb8ff"/>
+  <!-- Earth (bottom-left) -->
+  <path d="M32 32 L32 53 L11 32 Z" fill="#c98842"/>
+  <!-- Air (bottom-right) -->
+  <path d="M32 32 L53 32 L32 53 Z" fill="#dceeff"/>
+  <!-- Cross mortar & golden center gem -->
+  <line x1="32" y1="10" x2="32" y2="54" stroke="#211c14" stroke-width="2.5"/>
+  <line x1="10" y1="32" x2="54" y2="32" stroke="#211c14" stroke-width="2.5"/>
+  <polygon points="32,23 41,32 32,41 23,32" fill="#ffd970" stroke="#211c14" stroke-width="2.2"/>
+</svg>

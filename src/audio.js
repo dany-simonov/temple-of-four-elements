@@ -1,26 +1,171 @@
 export class TempleAudio {
   constructor() {
     this.ctx = null;
-    this.muted = false;
+    this.sfxMuted = false;
+    this.musicMuted = false;
+    this.musicVolume = 0.35;
+    this.musicGain = null;
+    this.sfxGain = null;
+    this.musicTimer = null;
+    this.musicStep = 0;
+    this.currentTheme = 'forest';
+    this.isPlayingMusic = false;
   }
 
   unlock() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) this.ctx = new AC();
+      if (AC) {
+        this.ctx = new AC();
+        this.musicGain = this.ctx.createGain();
+        this.sfxGain = this.ctx.createGain();
+        this.musicGain.gain.value = this.musicMuted ? 0 : this.musicVolume;
+        this.sfxGain.gain.value = this.sfxMuted ? 0 : 1;
+        this.musicGain.connect(this.ctx.destination);
+        this.sfxGain.connect(this.ctx.destination);
+      }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+    if (this.ctx && !this.isPlayingMusic) {
+      this.startMusic();
+    }
+  }
+
+  setTheme(theme) {
+    this.currentTheme = theme || 'forest';
+  }
+
+  setMusicVolume(vol) {
+    this.musicVolume = Math.max(0, Math.min(1, vol));
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setTargetAtTime(
+        this.musicMuted ? 0 : this.musicVolume,
+        this.ctx.currentTime,
+        0.04
+      );
+    }
+  }
+
+  toggleMusicMute() {
+    this.musicMuted = !this.musicMuted;
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setTargetAtTime(
+        this.musicMuted ? 0 : this.musicVolume,
+        this.ctx.currentTime,
+        0.04
+      );
+    }
+    return this.musicMuted;
   }
 
   toggleMute() {
-    this.muted = !this.muted;
-    return this.muted;
+    this.sfxMuted = !this.sfxMuted;
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(this.sfxMuted ? 0 : 1, this.ctx.currentTime, 0.03);
+    }
+    return this.sfxMuted;
+  }
+
+  startMusic() {
+    if (this.isPlayingMusic || !this.ctx) return;
+    this.isPlayingMusic = true;
+
+    // Warm ancient-temple pentatonic scales by theme (in Hz)
+    const scales = {
+      forest: {
+        bass: [146.83, 130.81, 110.0, 130.81], // D3 C3 A2 C3
+        mel:  [293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25],
+        tempo: 430,
+        wave: 'triangle',
+      },
+      ember: {
+        bass: [110.0, 116.54, 98.0, 110.0], // A2 Bb2 G2 A2
+        mel:  [220.0, 261.63, 293.66, 329.63, 392.0, 440.0, 523.25],
+        tempo: 400,
+        wave: 'sine',
+      },
+      swamp: {
+        bass: [123.47, 110.0, 98.0, 110.0], // B2 A2 G2 A2
+        mel:  [246.94, 293.66, 329.63, 369.99, 440.0, 493.88],
+        tempo: 460,
+        wave: 'triangle',
+      },
+      sky: {
+        bass: [164.81, 146.83, 130.81, 146.83], // E3 D3 C3 D3
+        mel:  [329.63, 392.0, 493.88, 523.25, 659.25, 783.99],
+        tempo: 390,
+        wave: 'sine',
+      },
+    };
+
+    const patterns = [
+      [0, 2, 4, 3, 2, 5, 4, 1],
+      [0, 4, 2, 5, 3, 1, 2, 0],
+      [1, 3, 4, 6, 5, 3, 2, 4],
+      [2, 4, 5, 4, 3, 2, 0, -1],
+    ];
+
+    const tick = () => {
+      if (!this.isPlayingMusic || !this.ctx) return;
+      const sc = scales[this.currentTheme] || scales.forest;
+      const now = this.ctx.currentTime;
+
+      if (!this.musicMuted && this.musicVolume > 0.005 && this.ctx.state === 'running') {
+        const bar = Math.floor(this.musicStep / 8) % 4;
+        const beat = this.musicStep % 8;
+
+        // Soft temple drone / bass note on beat 0 & 4
+        if (beat === 0 || beat === 4) {
+          const bFreq = sc.bass[bar];
+          this.playMusicNote(bFreq, 1.55, 'sine', beat === 0 ? 0.19 : 0.13, now);
+          // Subtle fifth harmony pad
+          this.playMusicNote(bFreq * 1.5, 1.35, 'sine', 0.055, now);
+        }
+
+        // Kalimba / harp arpeggio melody
+        const pat = patterns[bar];
+        const noteIdx = pat[beat];
+        if (noteIdx >= 0) {
+          const freq = sc.mel[noteIdx % sc.mel.length];
+          this.playMusicNote(freq, 0.58, sc.wave, beat % 2 === 0 ? 0.11 : 0.075, now);
+          // Occasional soft octave shimmer
+          if (beat === 2 || beat === 6) {
+            this.playMusicNote(freq * 2, 0.42, 'sine', 0.032, now + 0.03);
+          }
+        }
+
+        // Soft wooden temple percussion on beat 0, 3, 6
+        if (beat === 0 || beat === 3 || beat === 6) {
+          this.playMusicNote(beat === 0 ? 96 : 140, 0.08, 'triangle', beat === 0 ? 0.065 : 0.035, now);
+        }
+      }
+
+      this.musicStep = (this.musicStep + 1) % 32;
+      this.musicTimer = setTimeout(tick, sc.tempo);
+    };
+
+    tick();
+  }
+
+  playMusicNote(freq, dur, type, peakGain, startTime) {
+    if (!this.ctx || !this.musicGain) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, startTime);
+    g.gain.setValueAtTime(0.0001, startTime);
+    g.gain.linearRampToValueAtTime(peakGain, startTime + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+    osc.connect(g);
+    g.connect(this.musicGain);
+    osc.start(startTime);
+    osc.stop(startTime + dur + 0.03);
   }
 
   playTone(freq, endFreq, dur, type = 'sine', gainVal = 0.08, delay = 0) {
-    if (this.muted || !this.ctx) return;
+    if (this.sfxMuted || !this.ctx || !this.sfxGain) return;
     const now = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -33,13 +178,13 @@ export class TempleAudio {
     g.gain.linearRampToValueAtTime(gainVal, now + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(g);
-    g.connect(this.ctx.destination);
+    g.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + dur + 0.02);
   }
 
   playNoise(dur, filterFreq, gainVal = 0.06, filterType = 'bandpass') {
-    if (this.muted || !this.ctx) return;
+    if (this.sfxMuted || !this.ctx || !this.sfxGain) return;
     const len = Math.floor(this.ctx.sampleRate * dur);
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const data = buf.getChannelData(0);
@@ -56,7 +201,7 @@ export class TempleAudio {
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     src.connect(filter);
     filter.connect(g);
-    g.connect(this.ctx.destination);
+    g.connect(this.sfxGain);
     src.start(now);
   }
 

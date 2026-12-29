@@ -416,6 +416,17 @@ function isTileSolid(grid, col, row) {
   return grid[row][col] === '#';
 }
 
+function hasLineOfSight(grid, x1, y1, x2, y2) {
+  const steps = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 14));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const c = Math.floor((x1 + (x2 - x1) * t) / TILE);
+    const r = Math.floor((y1 + (y2 - y1) * t) / TILE);
+    if (isTileSolid(grid, c, r)) return false;
+  }
+  return true;
+}
+
 function resolveEntityX(state, ent, dx, isBox = false, pusherElement = null) {
   ent.x += dx;
   const minCol = Math.floor(ent.x / TILE);
@@ -638,7 +649,7 @@ function triggerAbility(state, p) {
       const dy = wy - cy;
       const inFront = Math.sign(dx || p.facing) === p.facing && Math.abs(dx) <= reach && Math.abs(dy) <= 72;
       const veryClose = Math.hypot(dx, dy) <= 68;
-      if (inFront || veryClose) {
+      if ((inFront || veryClose) && hasLineOfSight(state.grid, cx, cy, wx, wy)) {
         ws.on = true;
         ws.spinSpeed = 14;
         spawnBurst(state, wx, wy, '#d9ecff', 14, 120, 0.45, -0.1);

@@ -5,6 +5,7 @@ import { TempleAudio } from './audio.js';
 import { LEVELS } from './levels/index.js';
 
 const STORAGE_KEY = 'temple4_progress_v1';
+const SETTINGS_KEY = 'temple4_settings_v1';
 
 const canvas = document.getElementById('game-canvas');
 const renderer = new TempleRenderer(canvas);
@@ -27,7 +28,22 @@ const overlayWin = document.getElementById('overlay-win');
 const overlayDead = document.getElementById('overlay-dead');
 const levelsGrid = document.getElementById('levels-grid');
 
-let progress = loadProgress();
+const musicSliders = [
+  document.getElementById('music-volume'),
+  document.getElementById('music-volume-menu'),
+].filter(Boolean);
+const musicButtons = [
+  document.getElementById('btn-music'),
+  document.getElementById('btn-music-menu'),
+].filter(Boolean);
+
+let progress = loadJson(STORAGE_KEY, {});
+let settings = loadJson(SETTINGS_KEY, { musicVolume: 0.35, musicMuted: false, sfxMuted: false });
+audio.setMusicVolume(settings.musicVolume);
+audio.musicMuted = Boolean(settings.musicMuted);
+audio.sfxMuted = Boolean(settings.sfxMuted);
+syncAudioUI();
+
 let state = createGameState(LEVELS[0]);
 let currentLevelIdx = 0;
 let mode = 'title'; // 'title' | 'levels' | 'playing'
@@ -38,20 +54,45 @@ let lastDeadShown = false;
 
 const keys = new Set();
 
-function loadProgress() {
+function loadJson(key, fallback) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
   } catch {
-    return {};
+    return fallback;
   }
 }
 
-function saveProgress() {
+function saveJson(key, value) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // ignore storage errors
+  }
+}
+
+function isLevelUnlocked(idx) {
+  if (idx <= 0) return true;
+  const prevLvl = LEVELS[idx - 1];
+  return Boolean(prevLvl && progress[prevLvl.id]);
+}
+
+function syncAudioUI() {
+  const pct = Math.round(settings.musicVolume * 100);
+  for (const sl of musicSliders) sl.value = String(pct);
+  for (const btn of musicButtons) {
+    btn.classList.toggle('muted', Boolean(settings.musicMuted || settings.musicVolume <= 0));
+    btn.textContent = settings.musicMuted || settings.musicVolume <= 0 ? '♫' : '♪';
+  }
+  const sfxBtn = document.getElementById('btn-mute');
+  if (sfxBtn) sfxBtn.textContent = settings.sfxMuted ? '🔇' : '🔊';
+}
+
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  } else {
+    document.exitFullscreen?.().catch(() => {});
   }
 }
 
@@ -126,15 +167,17 @@ function updatePlayerPills() {
 }
 
 function startLevel(idx) {
+  if (!isLevelUnlocked(idx)) return;
   currentLevelIdx = Math.max(0, Math.min(LEVELS.length - 1, idx));
   state = createGameState(LEVELS[currentLevelIdx]);
+  audio.setTheme(state.level.theme || 'forest');
   mode = 'playing';
   lastWinShown = false;
   lastDeadShown = false;
   showOverlay(null);
   hud.classList.remove('hidden');
   abilityBar.classList.remove('hidden');
-  hudLevelNum.textContent = `${state.level.id}/20`;
+  hudLevelNum.textContent = `${state.level.id}/${LEVELS.length}`;
   hudLevelTitle.textContent = state.level.title;
   hudGems.textContent = `0/${state.gemsTotal}`;
   hudTime.textContent = '00:00';
@@ -144,30 +187,69 @@ function startLevel(idx) {
 
 function renderLevelsGrid() {
   levelsGrid.innerHTML = '';
+  const firstOpenIdx = LEVELS.findIndex((l, i) => isLevelUnlocked(i) && !progress[l.id]);
   LEVELS.forEach((lvl, idx) => {
     const info = progress[lvl.id];
+    const unlocked = isLevelUnlocked(idx);
+    const isHard = lvl.id >= 21;
+    const isCurrent = idx === firstOpenIdx;
     const btn = document.createElement('button');
-    btn.className = `lvl-btn${info ? ' done' : ''}`;
+    btn.className = `lvl-btn${info ? ' done' : ''}${unlocked ? '' : ' locked'}${isHard ? ' hard' : ''}${isCurrent ? ' current' : ''}`;
+    btn.disabled = !unlocked;
     const dots = lvl.elements.map((e) => `<span class="dot ${e}" title="${ELEMENT_META[e].name}"></span>`).join('');
     btn.innerHTML = `
+      ${!unlocked ? '<span class="lvl-lock" title="Сначала пройди предыдущий зал">🔒</span>' : ''}
+      ${isHard ? '<span class="lvl-badge-hard">СЛОЖНО</span>' : ''}
       <span class="lvl-num">${lvl.id}</span>
       <span class="lvl-name">${lvl.title}</span>
       <span class="lvl-dots">${dots}</span>
-      <span class="lvl-meta">${info ? `◆ ${info.gems}/${info.total} · ${fmtTime(info.time)}` : 'Не пройден'}</span>
+      <span class="lvl-meta">${
+        info
+          ? `◆ ${info.gems}/${info.total} · ${fmtTime(info.time)}`
+          : unlocked
+            ? 'Открыт'
+            : `Пройди зал ${lvl.id - 1}`
+      }</span>
     `;
-    btn.addEventListener('click', () => {
-      audio.unlock();
-      startLevel(idx);
-    });
+    if (unlocked) {
+      btn.addEventListener('click', () => {
+        audio.unlock();
+        startLevel(idx);
+      });
+    }
     levelsGrid.appendChild(btn);
+  });
+}
+
+// Music controls
+for (const sl of musicSliders) {
+  sl.addEventListener('input', (e) => {
+    audio.unlock();
+    const vol = Number(e.currentTarget.value) / 100;
+    settings.musicVolume = vol;
+    if (vol > 0 && settings.musicMuted) {
+      settings.musicMuted = false;
+      audio.musicMuted = false;
+    }
+    audio.setMusicVolume(vol);
+    syncAudioUI();
+    saveJson(SETTINGS_KEY, settings);
+  });
+}
+
+for (const btn of musicButtons) {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    settings.musicMuted = audio.toggleMusicMute();
+    syncAudioUI();
+    saveJson(SETTINGS_KEY, settings);
   });
 }
 
 // Button listeners
 document.getElementById('btn-play').addEventListener('click', () => {
   audio.unlock();
-  // Start at first uncompleted level, or 1
-  const nextIdx = LEVELS.findIndex((l) => !progress[l.id]);
+  const nextIdx = LEVELS.findIndex((l, i) => isLevelUnlocked(i) && !progress[l.id]);
   startLevel(nextIdx >= 0 ? nextIdx : 0);
 });
 
@@ -191,15 +273,18 @@ document.getElementById('btn-menu').addEventListener('click', () => {
   showOverlay('levels');
 });
 
-document.getElementById('btn-restart').addEventListener('click', () => {
-  startLevel(currentLevelIdx);
+document.getElementById('btn-restart').addEventListener('click', () => startLevel(currentLevelIdx));
+
+document.getElementById('btn-mute').addEventListener('click', () => {
+  audio.unlock();
+  settings.sfxMuted = audio.toggleMute();
+  syncAudioUI();
+  saveJson(SETTINGS_KEY, settings);
 });
 
-document.getElementById('btn-mute').addEventListener('click', (e) => {
-  audio.unlock();
-  const muted = audio.toggleMute();
-  e.currentTarget.textContent = muted ? '🔇' : '🔊';
-});
+document.getElementById('btn-fullscreen').addEventListener('click', toggleFullscreen);
+document.getElementById('btn-title-fullscreen').addEventListener('click', toggleFullscreen);
+document.getElementById('btn-levels-fullscreen').addEventListener('click', toggleFullscreen);
 
 document.getElementById('btn-win-retry').addEventListener('click', () => startLevel(currentLevelIdx));
 document.getElementById('btn-win-next').addEventListener('click', () => {
@@ -231,6 +316,10 @@ window.addEventListener('keydown', (e) => {
   }
   keys.add(e.code);
 
+  if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    toggleFullscreen();
+  }
+
   if (mode === 'playing') {
     if (e.code === 'KeyR') {
       startLevel(currentLevelIdx);
@@ -246,10 +335,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-window.addEventListener('keyup', (e) => {
-  keys.delete(e.code);
-});
-
+window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
 
 // Main loop
@@ -267,7 +353,6 @@ function loop(ts) {
       stepGame(state, getInput(), DT);
       audio.consume(state.events);
     } else {
-      // Gentle background animation on title/menu
       state.time += DT;
     }
     accumulator -= DT;
@@ -290,10 +375,10 @@ function loop(ts) {
           total: state.gemsTotal,
           time: state.time,
         };
-        saveProgress();
+        saveJson(STORAGE_KEY, progress);
       }
       document.getElementById('win-title').textContent =
-        currentLevelIdx + 1 === LEVELS.length ? 'Храм пройден! Поздравляем!' : `Зал ${lvlId} пройден!`;
+        currentLevelIdx + 1 === LEVELS.length ? 'Все 25 залов пройдены! Браво!' : `Зал ${lvlId} пройден!`;
       document.getElementById('win-subtitle').textContent = state.level.title;
       document.getElementById('win-time').textContent = fmtTime(state.time);
       document.getElementById('win-gems').textContent = `${state.gemsCollected}/${state.gemsTotal}`;
