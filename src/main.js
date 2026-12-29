@@ -88,12 +88,113 @@ function syncAudioUI() {
   if (sfxBtn) sfxBtn.textContent = settings.sfxMuted ? '🔇' : '🔊';
 }
 
-function toggleFullscreen() {
-  if (!document.fullscreenElement) {
-    document.documentElement.requestFullscreen?.().catch(() => {});
-  } else {
-    document.exitFullscreen?.().catch(() => {});
+function getFullscreenElement() {
+  return (
+    document.fullscreenElement ||
+    document.webkitFullscreenElement ||
+    document.mozFullScreenElement ||
+    document.msFullscreenElement ||
+    null
+  );
+}
+
+function isFullscreenActive() {
+  return Boolean(getFullscreenElement() || document.body.classList.contains('pseudo-fullscreen'));
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  let el = document.getElementById('fs-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'fs-toast';
+    el.className = 'fullscreen-toast';
+    document.body.appendChild(el);
   }
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+}
+
+function syncFullscreenButtons() {
+  const active = isFullscreenActive();
+  const hudBtn = document.getElementById('btn-fullscreen');
+  const titleBtn = document.getElementById('btn-title-fullscreen');
+  const lvlBtn = document.getElementById('btn-levels-fullscreen');
+  if (hudBtn) {
+    hudBtn.textContent = active ? '⤡' : '⛶';
+    hudBtn.title = active ? 'Выйти из полного экрана (F)' : 'Полный экран (F)';
+  }
+  if (titleBtn) {
+    titleBtn.textContent = active ? '⤡ Выйти из полного экрана' : '⛶ Полный экран';
+  }
+  if (lvlBtn) {
+    lvlBtn.textContent = active ? '⤡ Выйти' : '⛶ Полный экран';
+  }
+}
+
+async function requestFs(el) {
+  const fn =
+    el.requestFullscreen ||
+    el.webkitRequestFullscreen ||
+    el.mozRequestFullScreen ||
+    el.msRequestFullscreen;
+  if (!fn) throw new Error('Fullscreen API unavailable');
+  return await fn.call(el);
+}
+
+async function exitFs() {
+  const fn =
+    document.exitFullscreen ||
+    document.webkitExitFullscreen ||
+    document.mozCancelFullScreen ||
+    document.msExitFullscreen;
+  if (!fn) throw new Error('Exit Fullscreen unavailable');
+  return await fn.call(document);
+}
+
+async function toggleFullscreen(ev) {
+  if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+
+  if (getFullscreenElement()) {
+    try {
+      await exitFs();
+    } catch {
+      document.body.classList.remove('pseudo-fullscreen');
+    }
+    document.body.classList.remove('pseudo-fullscreen');
+    syncFullscreenButtons();
+    return;
+  }
+
+  if (document.body.classList.contains('pseudo-fullscreen')) {
+    document.body.classList.remove('pseudo-fullscreen');
+    syncFullscreenButtons();
+    return;
+  }
+
+  // Try native Fullscreen API on <html> first, then fallback to #app, then CSS full-viewport mode
+  try {
+    await requestFs(document.documentElement);
+  } catch {
+    try {
+      await requestFs(document.getElementById('app') || document.body);
+    } catch {
+      document.body.classList.add('pseudo-fullscreen');
+      showToast('Полноэкранный режим включён (F11 для скрытия панели браузера)');
+    }
+  }
+  syncFullscreenButtons();
+}
+
+for (const evtName of ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange']) {
+  document.addEventListener(evtName, () => {
+    if (!getFullscreenElement()) {
+      document.body.classList.remove('pseudo-fullscreen');
+    }
+    syncFullscreenButtons();
+  });
 }
 
 function fmtTime(sec) {
@@ -282,9 +383,10 @@ document.getElementById('btn-mute').addEventListener('click', () => {
   saveJson(SETTINGS_KEY, settings);
 });
 
-document.getElementById('btn-fullscreen').addEventListener('click', toggleFullscreen);
-document.getElementById('btn-title-fullscreen').addEventListener('click', toggleFullscreen);
-document.getElementById('btn-levels-fullscreen').addEventListener('click', toggleFullscreen);
+document.getElementById('btn-fullscreen')?.addEventListener('click', toggleFullscreen);
+document.getElementById('btn-title-fullscreen')?.addEventListener('click', toggleFullscreen);
+document.getElementById('btn-levels-fullscreen')?.addEventListener('click', toggleFullscreen);
+syncFullscreenButtons();
 
 document.getElementById('btn-win-retry').addEventListener('click', () => startLevel(currentLevelIdx));
 document.getElementById('btn-win-next').addEventListener('click', () => {
@@ -316,7 +418,7 @@ window.addEventListener('keydown', (e) => {
   }
   keys.add(e.code);
 
-  if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
     toggleFullscreen();
   }
 
