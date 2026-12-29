@@ -746,6 +746,14 @@ kbd {
   margin-top: -6px;
 }
 
+.finale-hall {
+  font-size: clamp(18px, 2.2vw, 28px);
+  font-weight: 800;
+  color: #ffb84d;
+  text-shadow: 0 3px 0 #331a06, 0 0 18px rgba(255, 165, 50, 0.45);
+  letter-spacing: 0.4px;
+}
+
 .finale-stats {
   display: flex;
   gap: 22px;
