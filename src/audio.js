@@ -266,40 +266,61 @@ export class TempleAudio {
           });
           break;
         }
+        case 'scratch': {
+          this.playNoise(0.09, 1700 + Math.random() * 800, 0.08, 'bandpass');
+          this.playTone(220 + Math.random() * 140, 340 + Math.random() * 160, 0.08, 'triangle', 0.06);
+          break;
+        }
+        case 'flybuzz': {
+          this.playTone(180 + Math.random() * 60, 145 + Math.random() * 40, 0.14, 'sawtooth', 0.025);
+          break;
+        }
         case 'finale': {
-          // Massive confetti cannon boom + crackle + triumphant goofy fanfare!
-          this.playTone(150, 32, 0.55, 'sawtooth', 0.22, 0);
-          this.playTone(95, 24, 0.7, 'sine', 0.28, 0);
-          this.playNoise(0.55, 500, 0.18, 'lowpass');
-          this.playNoise(0.35, 1900, 0.12, 'bandpass');
+          // Massive confetti cannon boom + snare roll + HUGE royal brass fanfare!
+          this.playTone(150, 30, 0.6, 'sawtooth', 0.24, 0);
+          this.playTone(92, 22, 0.78, 'sine', 0.3, 0);
+          this.playNoise(0.6, 480, 0.2, 'lowpass');
+          this.playNoise(0.4, 2100, 0.14, 'bandpass');
           // Secondary cannons
           setTimeout(() => {
-            this.playTone(140, 36, 0.4, 'sawtooth', 0.16, 0);
-            this.playNoise(0.32, 1400, 0.12, 'bandpass');
+            this.playTone(142, 34, 0.44, 'sawtooth', 0.18, 0);
+            this.playNoise(0.36, 1500, 0.13, 'bandpass');
           }, 260);
           setTimeout(() => {
-            this.playTone(165, 38, 0.45, 'sawtooth', 0.16, 0);
-            this.playNoise(0.36, 1600, 0.12, 'bandpass');
+            this.playTone(168, 36, 0.48, 'sawtooth', 0.18, 0);
+            this.playNoise(0.38, 1700, 0.13, 'bandpass');
           }, 520);
+          // Snare roll buildup
+          for (let i = 0; i < 10; i++) {
+            this.playTone(190, 120, 0.045, 'triangle', 0.04 + i * 0.008, 0.04 + i * 0.05);
+          }
           // Sparkle pops
-          for (let i = 0; i < 12; i++) {
-            const delay = 0.08 + i * 0.09 + Math.random() * 0.05;
-            this.playTone(650 + Math.random() * 900, 1400 + Math.random() * 700, 0.08, 'triangle', 0.055, delay);
+          for (let i = 0; i < 14; i++) {
+            const delay = 0.08 + i * 0.08 + Math.random() * 0.04;
+            this.playTone(680 + Math.random() * 920, 1450 + Math.random() * 750, 0.085, 'triangle', 0.055, delay);
           }
-          // Triumphant brassy fanfare
+          // Big Royal Brass Fanfare (C major triumphant chords!)
           const fanfare = [
-            [392, 0.14, 0.15],
-            [392, 0.14, 0.30],
-            [392, 0.14, 0.45],
-            [523.25, 0.48, 0.62],
-            [493.88, 0.18, 1.12],
-            [587.33, 0.18, 1.32],
-            [783.99, 0.85, 1.54],
+            [[392.0, 493.88], 0.14, 0.14],
+            [[392.0, 493.88], 0.14, 0.29],
+            [[392.0, 493.88], 0.14, 0.44],
+            [[523.25, 392.0, 329.63], 0.54, 0.60],
+            [[440.0, 523.25], 0.18, 1.16],
+            [[493.88, 587.33], 0.18, 1.36],
+            [[523.25, 659.25, 783.99], 0.95, 1.56],
+            // Extra high triumphant chord
+            [[523.25, 659.25, 783.99, 1046.5], 1.15, 2.55],
           ];
-          for (const [f, d, t] of fanfare) {
-            this.playTone(f, f * 1.01, d, 'triangle', 0.11, t);
-            this.playTone(f * 0.5, f * 0.5, d, 'sawtooth', 0.04, t);
+          for (const [freqs, d, t] of fanfare) {
+            for (const f of freqs) {
+              this.playTone(f, f * 1.005, d, 'sawtooth', 0.06, t);
+              this.playTone(f, f, d, 'triangle', 0.09, t);
+            }
+            // Royal bass hit
+            this.playTone(freqs[0] * 0.25, freqs[0] * 0.25, d, 'sawtooth', 0.05, t);
           }
+          // Cymbal shimmer on final chord
+          this.playNoise(1.2, 4800, 0.065, 'highpass');
           break;
         }
       }

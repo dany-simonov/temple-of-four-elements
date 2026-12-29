@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Храм Четырёх Стихий — Игра на двоих</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=9" />
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=10" />
+  <link rel="stylesheet" href="style.css?v=10" />
 </head>
 <body>
   <div id="app">
@@ -134,11 +134,22 @@
 
       <!-- Grand Finale Crowned Poop + Confetti Explosion Overlay -->
       <section id="overlay-finale" class="overlay finale-overlay hidden">
-        <canvas id="confetti-canvas"></canvas>
         <div class="finale-rays"></div>
+        <!-- Waving white surrender flags flying across background! -->
+        <div class="finale-flags" aria-hidden="true">
+          <div class="flag-float f1"><span class="flag-pole"></span><span class="flag-cloth"></span></div>
+          <div class="flag-float f2"><span class="flag-pole"></span><span class="flag-cloth"></span></div>
+          <div class="flag-float f3"><span class="flag-pole"></span><span class="flag-cloth"></span></div>
+          <div class="flag-float f4"><span class="flag-pole"></span><span class="flag-cloth"></span></div>
+          <div class="flag-float f5"><span class="flag-pole"></span><span class="flag-cloth"></span></div>
+          <div class="flag-float f6"><span class="flag-pole"></span><span class="flag-cloth"></span></div>
+        </div>
+        <!-- Drifting toxic green fog! -->
+        <div class="green-fog fog-back" aria-hidden="true"></div>
+        <canvas id="confetti-canvas"></canvas>
         <div class="finale-content">
           <div class="finale-poop-wrap">
-            <svg class="finale-poop" viewBox="0 0 360 390" xmlns="http://www.w3.org/2000/svg" aria-label="Король">
+            <svg id="finale-poop-svg" class="finale-poop" viewBox="0 0 360 390" xmlns="http://www.w3.org/2000/svg" role="button" aria-label="Почеши короля!" title="Кликай или погладь, чтобы почесать!">
               <defs>
                 <linearGradient id="poopGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stop-color="#9e6334"/>
@@ -194,16 +205,18 @@
           </div>
           <h2 class="finale-title">ВЫ ПРОШЛИ ВСЕ 25 УРОВНЕЙ!</h2>
           <p class="finale-hall">Вы включены в Зал Великого Говна! 👑</p>
+          <p class="finale-scratch-hint">✋ Почеши короля мышкой! Почёсано: <strong id="scratch-count">0</strong></p>
           <div class="finale-stats">
             <div>Время зала 25: <strong id="finale-time">00:00</strong></div>
             <div>Кристаллы: <strong id="finale-gems">0/0</strong></div>
           </div>
           <div class="actions">
-            <button id="btn-finale-boom" class="temple-btn">💥 Ещё конфетти!</button>
+            <button id="btn-finale-boom" class="temple-btn">💥 Фанфары и конфетти!</button>
             <button id="btn-finale-retry" class="temple-btn">Переиграть</button>
             <button id="btn-finale-menu" class="temple-btn primary">К списку залов</button>
           </div>
         </div>
+        <div class="green-fog fog-front" aria-hidden="true"></div>
       </section>
     </main>
 
@@ -214,6 +227,6 @@
     </footer>
   </div>
 
-  <script type="module" src="src/main.js?v=9"></script>
+  <script type="module" src="src/main.js?v=10"></script>
 </body>
 </html>
