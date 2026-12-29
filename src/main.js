@@ -32,32 +32,11 @@ const confettiCtx = confettiCanvas ? confettiCanvas.getContext('2d') : null;
 const levelsGrid = document.getElementById('levels-grid');
 
 let confettiPieces = [];
-let finaleFlies = [];
 let scratchCount = 0;
 let lastScratchMs = 0;
 let isScratching = false;
 let confettiRaf = null;
 let confettiSpawnTimer = null;
-
-function initFlies() {
-  finaleFlies = [];
-  for (let i = 0; i < 14; i++) {
-    finaleFlies.push({
-      angle: Math.random() * Math.PI * 2,
-      rx: 95 + Math.random() * 195,
-      ry: 70 + Math.random() * 155,
-      speed: (Math.random() < 0.5 ? -1 : 1) * (1.2 + Math.random() * 1.9),
-      offsetY: -50 + Math.random() * 140,
-      wobble: Math.random() * Math.PI * 2,
-      size: 4.2 + Math.random() * 3,
-      // Scatter burst velocity when scratched
-      bx: 0,
-      by: 0,
-      bvx: 0,
-      bvy: 0,
-    });
-  }
-}
 
 let fartTimer = null;
 let trumpetTimer = null;
@@ -106,7 +85,6 @@ function spawnScratchBurst(clientX, clientY) {
 
   audio.unlock();
   audio.consume([{ type: 'scratch' }]);
-  if (scratchCount % 3 === 0) audio.consume([{ type: 'flybuzz' }]);
 
   // Crumbs, stink puffs & startled sparks!
   const colors = ['#9e6334', '#c98842', '#7de84b', '#ffe27a', '#ff7aa2'];
@@ -126,31 +104,6 @@ function spawnScratchBurst(clientX, clientY) {
       life: 0.9 + Math.random() * 0.9,
       shape: 'circle',
     });
-  }
-
-  // Spawn 2 extra startled flies buzzing away from the scratch!
-  if (finaleFlies.length < 36) {
-    for (let k = 0; k < 2; k++) {
-      finaleFlies.push({
-        angle: Math.random() * Math.PI * 2,
-        rx: 120 + Math.random() * 230,
-        ry: 90 + Math.random() * 170,
-        speed: (Math.random() < 0.5 ? -1 : 1) * (1.8 + Math.random() * 2.1),
-        offsetY: -80 + Math.random() * 180,
-        wobble: Math.random() * Math.PI * 2,
-        size: 4 + Math.random() * 3,
-        bx: (clientX - confettiCanvas.width / 2) * 0.5,
-        by: (clientY - confettiCanvas.height / 2) * 0.5,
-        bvx: (Math.random() - 0.5) * 280,
-        bvy: -160 - Math.random() * 160,
-      });
-    }
-  } else {
-    // Shoo existing flies outward!
-    for (const fl of finaleFlies) {
-      fl.bvx += (Math.random() - 0.5) * 240;
-      fl.bvy += (Math.random() - 0.5) * 240;
-    }
   }
 
   // Bonus mini confetti & fanfare every 10 scratches!
@@ -175,7 +128,6 @@ function stopConfetti() {
   document.getElementById('trumpet-left')?.classList.remove('playing');
   document.getElementById('trumpet-right')?.classList.remove('playing');
   confettiPieces = [];
-  finaleFlies = [];
   if (confettiCtx && confettiCanvas) {
     confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
   }
@@ -209,7 +161,6 @@ function launchFinaleConfetti() {
   scratchCount = 0;
   const counterEl = document.getElementById('scratch-count');
   if (counterEl) counterEl.textContent = '0';
-  initFlies();
 
   const resize = () => {
     confettiCanvas.width = window.innerWidth;
@@ -292,42 +243,6 @@ function launchFinaleConfetti() {
       confettiCtx.restore();
     }
 
-    // Buzzing flies orbiting the crowned poop!
-    const cx = confettiCanvas.width / 2;
-    const cy = confettiCanvas.height / 2 - 20;
-    for (const fl of finaleFlies) {
-      fl.angle += fl.speed * dt;
-      fl.bx += fl.bvx * dt;
-      fl.by += fl.bvy * dt;
-      fl.bvx *= Math.pow(0.18, dt);
-      fl.bvy *= Math.pow(0.18, dt);
-      fl.bx *= Math.pow(0.42, dt);
-      fl.by *= Math.pow(0.42, dt);
-
-      const fx = cx + Math.cos(fl.angle) * fl.rx + Math.sin(now * 0.008 + fl.wobble) * 14 + fl.bx;
-      const fy = cy + fl.offsetY + Math.sin(fl.angle * 2 + fl.wobble) * fl.ry * 0.5 + fl.by;
-      const wingFlap = Math.sin(now * 0.08 + fl.wobble) * 0.6;
-
-      confettiCtx.save();
-      confettiCtx.translate(fx, fy);
-      // Translucent buzzing wings
-      confettiCtx.fillStyle = 'rgba(235, 255, 225, 0.72)';
-      confettiCtx.beginPath();
-      confettiCtx.ellipse(-fl.size * 0.7, -fl.size * 0.7, fl.size * 0.9, fl.size * 0.45, -0.5 + wingFlap, 0, Math.PI * 2);
-      confettiCtx.ellipse(fl.size * 0.7, -fl.size * 0.7, fl.size * 0.9, fl.size * 0.45, 0.5 - wingFlap, 0, Math.PI * 2);
-      confettiCtx.fill();
-      // Fly body + green glint
-      confettiCtx.fillStyle = '#181410';
-      confettiCtx.beginPath();
-      confettiCtx.ellipse(0, 0, fl.size, fl.size * 0.65, 0, 0, Math.PI * 2);
-      confettiCtx.fill();
-      confettiCtx.fillStyle = '#8ef056';
-      confettiCtx.beginPath();
-      confettiCtx.arc(fl.size * 0.45, -1, 1.4, 0, Math.PI * 2);
-      confettiCtx.fill();
-      confettiCtx.restore();
-    }
-
     confettiRaf = requestAnimationFrame(tick);
   };
   confettiRaf = requestAnimationFrame(tick);
@@ -400,7 +315,7 @@ function openFinaleCelebration() {
   showOverlay('finale');
   audio.unlock();
   audio.consume([{ type: 'finale' }]);
-  triggerTrumpets(4000);
+  triggerTrumpets(5200);
   launchFinaleConfetti();
 }
 
@@ -749,7 +664,7 @@ document.getElementById('btn-dead-menu').addEventListener('click', () => {
 document.getElementById('btn-finale-boom')?.addEventListener('click', () => {
   audio.unlock();
   audio.consume([{ type: 'finale' }]);
-  triggerTrumpets(4000);
+  triggerTrumpets(5200);
   if (confettiCanvas) {
     spawnConfettiBurst(confettiCanvas.width * 0.5, confettiCanvas.height * 0.5, 220, 1.3);
     spawnConfettiBurst(confettiCanvas.width * 0.15, confettiCanvas.height * 0.85, 130, 1.15);
