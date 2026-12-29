@@ -430,128 +430,157 @@ kbd {
 }
 
 .levels-shell {
-  width: 100%;
-  height: 100%;
+  width: 100vw;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding: clamp(16px, 3vh, 32px) clamp(20px, 4vw, 56px);
-  gap: 18px;
-  overflow-y: auto;
+  padding: clamp(12px, 2.2vh, 24px) clamp(18px, 2.8vw, 44px) clamp(14px, 2.4vh, 26px);
+  gap: clamp(10px, 1.8vh, 18px);
+  overflow: hidden;
 }
 
 .card-head {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 20px;
   border-bottom: 1.5px solid #594b30;
   padding-bottom: 12px;
-  flex-wrap: wrap;
+}
+
+.head-title {
+  min-width: 0;
+  text-align: left;
 }
 
 .card-head h2 {
   color: var(--gold);
-  font-size: clamp(24px, 3vw, 34px);
+  font-size: clamp(22px, 2.6vw, 32px);
+  line-height: 1.1;
 }
 
 .levels-sub {
-  font-size: 13px;
+  font-size: clamp(12px, 1vw, 14px);
   color: var(--muted);
-  margin-top: 2px;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .head-actions {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 10px;
+  white-space: nowrap;
 }
 
 .levels-grid {
   flex: 1 1 auto;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  grid-auto-rows: minmax(105px, 1fr);
-  gap: clamp(10px, 1.4vw, 18px);
-  align-content: stretch;
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: clamp(8px, 1.15vw, 16px);
 }
 
 .lvl-btn {
-  background: linear-gradient(180deg, #272217 0%, #1b1710 100%);
-  border: 2px solid #594a30;
+  background: linear-gradient(180deg, #2b2519 0%, #1d1810 100%);
+  border: 2px solid #635235;
   border-radius: 12px;
-  padding: 12px 10px;
+  padding: clamp(6px, 1vh, 12px) clamp(8px, 1vw, 14px);
   color: var(--text);
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: clamp(2px, 0.5vh, 6px);
   position: relative;
-  transition: transform 0.12s, border-color 0.12s, background 0.12s;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  transition: transform 0.12s, border-color 0.12s, background 0.12s, box-shadow 0.12s;
 }
 
 .lvl-btn:hover:not(:disabled) {
   border-color: var(--gold);
-  background: linear-gradient(180deg, #352d1d 0%, #241e14 100%);
+  background: linear-gradient(180deg, #3a3120 0%, #262015 100%);
   transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
 }
 
 .lvl-btn.done {
-  border-color: #70ab4e;
-  background: linear-gradient(180deg, #28311d 0%, #1c2214 100%);
+  border-color: #74b351;
+  background: linear-gradient(180deg, #2b351f 0%, #1c2415 100%);
 }
 
 .lvl-btn.hard {
-  border-color: #a8543a;
+  border-color: #b85335;
+  background: linear-gradient(180deg, #30201a 0%, #1e1410 100%);
 }
 
 .lvl-btn.hard:not(.locked) {
-  box-shadow: inset 0 0 18px rgba(255, 100, 40, 0.12);
+  box-shadow: inset 0 0 22px rgba(255, 95, 38, 0.16);
 }
 
 .lvl-btn.current:not(.done) {
   border-color: var(--gold);
-  box-shadow: 0 0 0 2px rgba(231, 196, 120, 0.28);
+  box-shadow: 0 0 0 2px rgba(231, 196, 120, 0.34), inset 0 0 18px rgba(231, 196, 120, 0.1);
 }
 
 .lvl-btn.locked {
-  opacity: 0.42;
+  opacity: 0.72;
   cursor: not-allowed;
-  filter: grayscale(0.55);
+  background: linear-gradient(180deg, #1b1814 0%, #13110e 100%);
+  border-color: #3f372b;
+  border-style: dashed;
+}
+
+.lvl-btn.locked .lvl-num,
+.lvl-btn.locked .lvl-name,
+.lvl-btn.locked .lvl-dots {
+  opacity: 0.45;
 }
 
 .lvl-badge-hard {
   position: absolute;
-  top: 7px;
-  right: 8px;
+  top: 6px;
+  right: 7px;
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.4px;
-  color: #ffb188;
-  background: rgba(120, 35, 15, 0.65);
-  border: 1px solid #c95b36;
-  border-radius: 4px;
-  padding: 1px 5px;
+  color: #ffc29e;
+  background: rgba(135, 36, 14, 0.85);
+  border: 1px solid #d9643c;
+  border-radius: 5px;
+  padding: 1px 6px;
 }
 
 .lvl-lock {
   position: absolute;
-  top: 7px;
-  left: 9px;
-  font-size: 13px;
+  top: 6px;
+  left: 8px;
+  font-size: 14px;
+  line-height: 1;
+  background: rgba(15, 13, 10, 0.8);
+  border: 1px solid #594e3c;
+  border-radius: 5px;
+  padding: 2px 5px;
 }
 
 .lvl-num {
-  font-size: clamp(22px, 2.4vw, 30px);
+  font-size: clamp(20px, 2.3vw, 30px);
   font-weight: 800;
   color: var(--gold);
-  line-height: 1;
+  line-height: 1.05;
 }
 
 .lvl-name {
-  font-size: clamp(11px, 1vw, 13px);
-  color: var(--muted);
+  font-size: clamp(11px, 0.95vw, 14px);
+  color: #d6c59f;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -574,12 +603,13 @@ kbd {
 .dot.air { background: var(--air); }
 
 .lvl-meta {
-  font-size: 11px;
-  color: #9ec97b;
+  font-size: clamp(10px, 0.82vw, 12px);
+  color: #a6d680;
+  font-weight: 600;
 }
 
 .lvl-btn.locked .lvl-meta {
-  color: #8b8270;
+  color: #b5a488;
 }
 
 /* Modal */

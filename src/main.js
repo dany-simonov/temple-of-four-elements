@@ -306,10 +306,10 @@ function renderLevelsGrid() {
       <span class="lvl-dots">${dots}</span>
       <span class="lvl-meta">${
         info
-          ? `◆ ${info.gems}/${info.total} · ${fmtTime(info.time)}`
+          ? `✓ ${info.gems}/${info.total} · ${fmtTime(info.time)}`
           : unlocked
             ? 'Открыт'
-            : `Пройди зал ${lvl.id - 1}`
+            : `🔒 Закрыт`
       }</span>
     `;
     if (unlocked) {

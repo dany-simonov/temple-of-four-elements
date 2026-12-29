@@ -719,7 +719,8 @@ export class TempleRenderer {
     ctx.strokeRect(g.baseX + 2, g.baseY + 2, g.w - 4, g.h - 4);
     ctx.setLineDash([]);
 
-    // Moving carved gate body
+    // Moving carved gate body (gently faded when slid open so doorways read clearly)
+    ctx.globalAlpha = 1 - g.progress * 0.55;
     ctx.fillStyle = '#474238';
     ctx.fillRect(g.x + 1, g.y + 1, g.w - 2, g.h - 2);
     ctx.strokeStyle = gc.main;

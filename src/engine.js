@@ -939,7 +939,7 @@ export function stepGame(state, input, dt) {
       }
     }
 
-    // Wind zones
+    // Wind zones (taper smoothly near the top so Air hovers in doorways instead of gluing to ceilings!)
     p.inWind = false;
     let windAx = 0;
     let windAy = 0;
@@ -948,7 +948,17 @@ export function stepGame(state, input, dt) {
         p.inWind = true;
         const mult = el === 'air' ? 1.55 : el === 'earth' ? 0.5 : 0.95;
         if (wz.dir === 'up') {
-          windAy -= 1750 * wz.power * mult;
+          let lift = 1750 * wz.power * mult;
+          // Dampen lift near the top of the wind column when player isn't holding jump
+          const distFromTop = (p.y + p.h / 2) - wz.y;
+          if (distFromTop < TILE * 1.35) {
+            const factor = clamp(distFromTop / (TILE * 1.35), 0.25, 1);
+            lift *= jumpHeld ? Math.max(factor, 0.72) : factor;
+            if (!jumpHeld && p.vy < -120) p.vy *= 0.85;
+          }
+          windAy -= lift;
+          // Keep Air responsive sideways inside updrafts
+          if (p.vy < -320) p.vy = -320;
           if (el === 'air') p.jumpsLeft = Math.max(p.jumpsLeft, 1);
         } else if (wz.dir === 'left') {
           windAx -= 620 * wz.power * mult;
