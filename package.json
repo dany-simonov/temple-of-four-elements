@@ -1,0 +1,11 @@
+{
+  "name": "temple-of-four-elements",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Храм Четырёх Стихий — браузерная игра на двоих (Огонь, Вода, Земля, Воздух)",
+  "scripts": {
+    "verify": "node scripts/verify-levels.mjs",
+    "serve": "node scripts/serve.mjs"
+  }
+}
