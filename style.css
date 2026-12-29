@@ -415,6 +415,19 @@ kbd {
   font-size: 13px;
 }
 
+.temple-btn.finale-btn {
+  background: linear-gradient(180deg, #ffd95e 0%, #c98316 100%);
+  border-color: #fff2a8;
+  color: #2b1605;
+  box-shadow: 0 0 18px rgba(255, 200, 60, 0.45);
+  animation: finaleBtnPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes finaleBtnPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 14px rgba(255, 200, 60, 0.4); }
+  50% { transform: scale(1.04); box-shadow: 0 0 26px rgba(255, 215, 80, 0.78); }
+}
+
 .hint-foot {
   margin-top: 14px;
   font-size: 12px;

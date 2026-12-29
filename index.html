@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Храм Четырёх Стихий — Игра на двоих</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=8" />
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=9" />
+  <link rel="stylesheet" href="style.css?v=9" />
 </head>
 <body>
   <div id="app">
@@ -75,6 +75,7 @@
           <div class="actions">
             <button id="btn-play" class="temple-btn primary">Играть</button>
             <button id="btn-levels" class="temple-btn">Уровни (25)</button>
+            <button id="btn-title-finale" class="temple-btn finale-btn hidden">👑 Поздравляю!</button>
             <button id="btn-title-fullscreen" class="temple-btn">⛶ Полный экран</button>
           </div>
           <p class="hint-foot">Залы открываются по очереди · Уровни 21–25 — сложное испытание мастеров!</p>
@@ -90,6 +91,7 @@
               <p class="levels-sub">Пройди текущий зал, чтобы открыть следующий · Залы 21–25 — сложные</p>
             </div>
             <div class="head-actions">
+              <button id="btn-levels-finale" class="temple-btn small finale-btn hidden">👑 Поздравляю!</button>
               <div class="music-control" title="Громкость музыки">
                 <button id="btn-music-menu" class="icon-btn small-icon" title="Музыка вкл/выкл">♪</button>
                 <input id="music-volume-menu" type="range" min="0" max="100" value="35" aria-label="Громкость музыки" />
@@ -212,6 +214,6 @@
     </footer>
   </div>
 
-  <script type="module" src="src/main.js?v=8"></script>
+  <script type="module" src="src/main.js?v=9"></script>
 </body>
 </html>

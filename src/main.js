@@ -205,6 +205,33 @@ function saveJson(key, value) {
   }
 }
 
+function isGameBeaten() {
+  const lastLvl = LEVELS[LEVELS.length - 1];
+  return Boolean(lastLvl && progress[lastLvl.id]);
+}
+
+function syncFinaleButtons() {
+  const beaten = isGameBeaten();
+  document.getElementById('btn-title-finale')?.classList.toggle('hidden', !beaten);
+  document.getElementById('btn-levels-finale')?.classList.toggle('hidden', !beaten);
+}
+
+function openFinaleCelebration() {
+  const lastLvl = LEVELS[LEVELS.length - 1];
+  const saved = progress[lastLvl.id];
+  const t = state.level.id === lastLvl.id && state.status === 'won' ? state.time : (saved?.time || 0);
+  const g = state.level.id === lastLvl.id && state.status === 'won' ? state.gemsCollected : (saved?.gems || 0);
+  const tot = state.level.id === lastLvl.id && state.status === 'won' ? state.gemsTotal : (saved?.total || 0);
+  document.getElementById('finale-time').textContent = fmtTime(t);
+  document.getElementById('finale-gems').textContent = `${g}/${tot}`;
+  hud.classList.add('hidden');
+  abilityBar.classList.add('hidden');
+  showOverlay('finale');
+  audio.unlock();
+  audio.consume([{ type: 'finale' }]);
+  launchFinaleConfetti();
+}
+
 function isLevelUnlocked(idx) {
   if (idx <= 0) return true;
   const prevLvl = LEVELS[idx - 1];
@@ -423,6 +450,7 @@ function startLevel(idx) {
 }
 
 function renderLevelsGrid() {
+  syncFinaleButtons();
   levelsGrid.innerHTML = '';
   const firstOpenIdx = LEVELS.findIndex((l, i) => isLevelUnlocked(i) && !progress[l.id]);
   LEVELS.forEach((lvl, idx) => {
@@ -529,13 +557,13 @@ document.getElementById('btn-win-next').addEventListener('click', () => {
   if (currentLevelIdx + 1 < LEVELS.length) {
     startLevel(currentLevelIdx + 1);
   } else {
-    renderLevelsGrid();
-    mode = 'levels';
-    hud.classList.add('hidden');
-    abilityBar.classList.add('hidden');
-    showOverlay('levels');
+    openFinaleCelebration();
   }
 });
+
+document.getElementById('btn-title-finale')?.addEventListener('click', openFinaleCelebration);
+document.getElementById('btn-levels-finale')?.addEventListener('click', openFinaleCelebration);
+syncFinaleButtons();
 
 document.getElementById('btn-dead-retry').addEventListener('click', () => startLevel(currentLevelIdx));
 document.getElementById('btn-dead-menu').addEventListener('click', () => {
@@ -635,22 +663,15 @@ function loop(ts) {
         };
         saveJson(STORAGE_KEY, progress);
       }
-      if (currentLevelIdx + 1 === LEVELS.length) {
-        document.getElementById('finale-time').textContent = fmtTime(state.time);
-        document.getElementById('finale-gems').textContent = `${state.gemsCollected}/${state.gemsTotal}`;
-        hud.classList.add('hidden');
-        abilityBar.classList.add('hidden');
-        showOverlay('finale');
-        audio.consume([{ type: 'finale' }]);
-        launchFinaleConfetti();
-      } else {
-        document.getElementById('win-title').textContent = `Зал ${lvlId} пройден!`;
-        document.getElementById('win-subtitle').textContent = state.level.title;
-        document.getElementById('win-time').textContent = fmtTime(state.time);
-        document.getElementById('win-gems').textContent = `${state.gemsCollected}/${state.gemsTotal}`;
-        document.getElementById('btn-win-next').textContent = 'Следующий зал';
-        showOverlay('win');
-      }
+      syncFinaleButtons();
+      document.getElementById('win-title').textContent =
+        currentLevelIdx + 1 === LEVELS.length ? 'Все 25 залов пройдены!' : `Зал ${lvlId} пройден!`;
+      document.getElementById('win-subtitle').textContent = state.level.title;
+      document.getElementById('win-time').textContent = fmtTime(state.time);
+      document.getElementById('win-gems').textContent = `${state.gemsCollected}/${state.gemsTotal}`;
+      document.getElementById('btn-win-next').textContent =
+        currentLevelIdx + 1 < LEVELS.length ? 'Следующий зал' : '👑 Поздравляю!';
+      showOverlay('win');
     }
 
     if (state.status === 'dead' && !lastDeadShown && state.deadTimer > 0.45) {
