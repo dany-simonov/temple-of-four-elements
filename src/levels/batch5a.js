@@ -8,7 +8,7 @@ export const BATCH_5A = [
     spawns: {
       fire:  { col: 2,  row: 12, facing: 1 },
       air:   { col: 3,  row: 12, facing: 1 },
-      water: { col: 12, row: 12, facing: 1 },
+      water: { col: 13, row: 12, facing: 1 },
       earth: { col: 23, row: 12, facing: 1 },
     },
     doors: [
@@ -19,7 +19,7 @@ export const BATCH_5A = [
     ],
     grid: [
       '############################',
-      '#......####......#.........#',
+      '#......####......#......#..#',
       '#..........................#',
       '#..........................#',
       '#############..#####AAAA#..#',
@@ -125,8 +125,8 @@ export const BATCH_5A = [
     spawns: {
       fire:  { col: 1, row: 12, facing: 1 },
       water: { col: 2, row: 12, facing: 1 },
-      earth: { col: 3, row: 12, facing: 1 },
-      air:   { col: 4, row: 12, facing: 1 },
+      earth: { col: 3, row: 11, facing: 1 },
+      air:   { col: 4, row: 11, facing: 1 },
     },
     doors: [
       { element: 'fire',  col: 23, row: 6 },
@@ -241,7 +241,7 @@ export const BATCH_5A = [
       '#......#......#......#..#..#',
       '###....#L####.######.###...#',
       '#......##.....##.....#.....#',
-      '#...##.#...####...####..####',
+      '#...#..#...####...####..####',
       '#......#......#......#.....#',
       '#......###....###....#.....#',
       '#......#......#......#.....#',
@@ -307,7 +307,7 @@ export const BATCH_5A = [
       { col: 15, row: 6,  group: 'violet' },
     ],
     platforms: [
-      { col: 15, row: 6, w: 1, toCol: 15, toRow: 3, speed: 0.65, mode: 'loop' },
+      { col: 15, row: 5, w: 1, toCol: 15, toRow: 3, speed: 0.65, mode: 'loop' },
     ],
     windZones: [
       { col: 22, row: 8, w: 1, h: 5, dir: 'up',    power: 1.0 },

@@ -1,6 +1,6 @@
-import { COLS, ROWS, DT, ELEMENT_META, TILE, ABILITY_REACH } from '../src/constants.js';
-import { createGameState, stepGame } from '../src/engine.js';
-import { LEVELS } from '../src/levels/index.js';
+import { COLS, ROWS, DT, ELEMENT_META, TILE, ABILITY_REACH, ENEMY_TYPES } from '../src/constants.js?v=13';
+import { createGameState, stepGame } from '../src/engine.js?v=13';
+import { LEVELS } from '../src/levels/index.js?v=13';
 
 const VALID_CHARS = new Set(['#', '.', 'L', 'W', 'M', 'A']);
 
@@ -20,7 +20,6 @@ function buildSolidMap(level, unlocked) {
 
   // Closed gates block movement
   for (const g of level.gates || []) {
-    const id = `gate:${g.col},${g.row}`;
     const open = g.invert ? !unlocked.groups.has(g.group) : unlocked.groups.has(g.group);
     if (!open) {
       for (let dr = 0; dr < (g.h ?? 2); dr++) {
@@ -87,6 +86,15 @@ function buildPlatformSupport(level, unlocked) {
         if (rc - 1 >= 0 && cc + dc >= 0 && cc + dc < COLS) {
           support.add(cellKey(cc + dc, rc - 1));
         }
+      }
+    }
+  }
+  for (const cp of level.crumblePlatforms || []) {
+    const w = cp.w ?? 2;
+    const rc = cp.row;
+    for (let dc = 0; dc < w; dc++) {
+      if (rc - 1 >= 0 && cp.col + dc >= 0 && cp.col + dc < COLS) {
+        support.add(cellKey(cp.col + dc, rc - 1));
       }
     }
   }
@@ -233,6 +241,28 @@ function computeReachable(level, el, unlocked) {
     }
   }
 
+  const portalLinks = new Map();
+  const byPair = new Map();
+  for (const pt of level.portals || []) {
+    if (!byPair.has(pt.pair)) byPair.set(pt.pair, []);
+    byPair.get(pt.pair).push(pt);
+  }
+  for (const list of byPair.values()) {
+    if (list.length !== 2) continue;
+    const [a, b] = list;
+    const ka = cellKey(a.col, a.row);
+    const kb = cellKey(b.col, b.row);
+    if (!portalLinks.has(ka)) portalLinks.set(ka, []);
+    if (!portalLinks.has(kb)) portalLinks.set(kb, []);
+    portalLinks.get(ka).push({ c: b.col, r: b.row });
+    portalLinks.get(kb).push({ c: a.col, r: a.row });
+  }
+
+  const springMap = new Map();
+  for (const sp of level.springs || []) {
+    springMap.set(cellKey(sp.col, sp.row), sp);
+  }
+
   const sp = level.spawns[el];
   if (!sp) return { visited: new Set(), standing: new Set() };
 
@@ -264,6 +294,43 @@ function computeReachable(level, el, unlocked) {
     if (onGround || windSet.has(k) || windHoriz.has(k)) {
       push(c - 1, r);
       push(c + 1, r);
+    }
+
+    // Paired portals teleport between cells
+    if (portalLinks.has(k)) {
+      for (const dst of portalLinks.get(k)) {
+        push(dst.c, dst.r);
+      }
+    }
+
+    // Springs launch player high or diagonally
+    if (springMap.has(k)) {
+      const spring = springMap.get(k);
+      const power = spring.power ?? 1.0;
+      if (spring.dir === 'left' || spring.dir === 'right') {
+        const dir = spring.dir === 'left' ? -1 : 1;
+        for (let up = 1; up <= Math.round(4 * power); up++) {
+          if (!isPassable(solid, lethal, c, r - up)) break;
+          push(c, r - up);
+          for (let step = 1; step <= Math.round(4 * power); step++) {
+            const tc = c + dir * step;
+            if (!isPassable(solid, lethal, tc, r - up)) break;
+            push(tc, r - up);
+          }
+        }
+      } else {
+        const maxUp = Math.max(3, Math.round(5 * power));
+        for (let up = 1; up <= maxUp; up++) {
+          if (!isPassable(solid, lethal, c, r - up)) break;
+          push(c, r - up);
+          push(c - 1, r - up);
+          push(c + 1, r - up);
+          if (isAir) {
+            push(c - 2, r - up);
+            push(c + 2, r - up);
+          }
+        }
+      }
     }
 
     // Ride moving platforms & rising earthBlocks between lowered/raised tops
@@ -458,6 +525,62 @@ function verifyLevel(level) {
   }
   if ((level.plates || []).some((p) => p.heavy) && !elements.includes('earth')) {
     errors.push('has heavy plate but no earth');
+  }
+
+  // 5b. Validate portals, springs, crumblePlatforms, boxes, enemies
+  const portalPairs = new Map();
+  for (const pt of level.portals || []) {
+    if (level.grid[pt.row]?.[pt.col] === '#') {
+      errors.push(`portal '${pt.pair}' inside stone at (${pt.col},${pt.row})`);
+    }
+    portalPairs.set(pt.pair, (portalPairs.get(pt.pair) || 0) + 1);
+  }
+  for (const [pair, cnt] of portalPairs.entries()) {
+    if (cnt !== 2) errors.push(`portal pair '${pair}' must have exactly 2 endpoints (got ${cnt})`);
+  }
+  for (const sp of level.springs || []) {
+    if (level.grid[sp.row]?.[sp.col] === '#') {
+      errors.push(`spring inside stone at (${sp.col},${sp.row})`);
+    }
+    if (sp.dir && !['up', 'left', 'right'].includes(sp.dir)) {
+      errors.push(`invalid spring dir '${sp.dir}' at (${sp.col},${sp.row})`);
+    }
+  }
+  for (const cp of level.crumblePlatforms || []) {
+    const w = cp.w ?? 2;
+    if (cp.row < 1 || cp.row >= ROWS - 1 || cp.col < 1 || cp.col + w > COLS - 1) {
+      errors.push(`crumblePlatform out of bounds at (${cp.col},${cp.row}) w=${w}`);
+    }
+  }
+  for (const b of level.boxes || []) {
+    if (level.grid[b.row]?.[b.col] === '#') {
+      errors.push(`box inside stone at (${b.col},${b.row})`);
+    }
+  }
+  for (const en of level.enemies || []) {
+    if (!ENEMY_TYPES[en.type]) {
+      errors.push(`invalid enemy type '${en.type}' at (${en.col},${en.row})`);
+    }
+    if (level.grid[en.row]?.[en.col] === '#') {
+      errors.push(`enemy '${en.type}' inside stone at (${en.col},${en.row})`);
+    }
+    if (en.fireDir && !['left', 'right', 'up', 'down'].includes(en.fireDir)) {
+      errors.push(`invalid totem fireDir '${en.fireDir}' at (${en.col},${en.row})`);
+    }
+  }
+  // Check visual overlap of floor switches with platform start tiles
+  const floorSwitches = [
+    ...(level.basins || []).map((x) => ({ kind: 'basin', col: x.col, row: x.row })),
+    ...(level.braziers || []).map((x) => ({ kind: 'brazier', col: x.col, row: x.row })),
+    ...(level.levers || []).map((x) => ({ kind: 'lever', col: x.col, row: x.row })),
+  ];
+  for (const p of level.platforms || []) {
+    const w = p.w ?? 3;
+    for (const sw of floorSwitches) {
+      if (sw.row === p.row && sw.col >= p.col && sw.col < p.col + w) {
+        warnings.push(`${sw.kind} at (${sw.col},${sw.row}) overlaps platform start`);
+      }
+    }
   }
 
   // 6. Idle physics stability check (120 frames, no input)

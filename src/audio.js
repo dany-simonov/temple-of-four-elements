@@ -10,6 +10,29 @@ export class TempleAudio {
     this.musicStep = 0;
     this.currentTheme = 'forest';
     this.isPlayingMusic = false;
+    this.reverbNode = null;
+    this.reverbGain = null;
+  }
+
+  getHallReverb() {
+    if (!this.ctx || !this.sfxGain) return null;
+    if (!this.reverbNode) {
+      const reverbLen = Math.floor(this.ctx.sampleRate * 1.6);
+      const ir = this.ctx.createBuffer(2, reverbLen, this.ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch);
+        for (let i = 0; i < reverbLen; i++) {
+          d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / reverbLen, 2.6);
+        }
+      }
+      this.reverbNode = this.ctx.createConvolver();
+      this.reverbNode.buffer = ir;
+      this.reverbGain = this.ctx.createGain();
+      this.reverbGain.gain.value = 0.34;
+      this.reverbNode.connect(this.reverbGain);
+      this.reverbGain.connect(this.sfxGain);
+    }
+    return this.reverbNode;
   }
 
   unlock() {
@@ -254,6 +277,31 @@ export class TempleAudio {
           this.playTone(440, 660, 0.16, 'triangle', 0.06);
           this.playTone(660, 880, 0.22, 'sine', 0.05, 0.06);
           break;
+        case 'enemyKill':
+          this.playTone(ev.element === 'fire' ? 300 : 420, 95, 0.24, 'sawtooth', 0.06);
+          this.playTone(580, 880, 0.14, 'triangle', 0.05, 0.05);
+          this.playNoise(0.18, ev.element === 'fire' ? 750 : 1500, 0.07, 'bandpass');
+          break;
+        case 'enemyStun':
+          this.playTone(ev.element === 'earth' ? 140 : 480, ev.element === 'earth' ? 60 : 290, 0.2, 'triangle', 0.08);
+          this.playTone(620, 740, 0.12, 'sine', 0.045, 0.08);
+          this.playTone(760, 620, 0.14, 'sine', 0.04, 0.16);
+          break;
+        case 'portal':
+          this.playTone(320, 860, 0.22, 'sine', 0.07);
+          this.playTone(480, 1120, 0.18, 'triangle', 0.04, 0.04);
+          break;
+        case 'spring':
+          this.playTone(180, 620, 0.18, 'triangle', 0.08);
+          this.playTone(260, 780, 0.14, 'sine', 0.04, 0.03);
+          break;
+        case 'crumble':
+          this.playNoise(0.22, 320, 0.07, 'lowpass');
+          this.playTone(130, 55, 0.18, 'triangle', 0.05);
+          break;
+        case 'shoot':
+          this.playTone(340, 150, 0.11, 'square', 0.025);
+          break;
         case 'dead':
           this.playTone(200, 75, 0.35, 'sawtooth', 0.06);
           this.playNoise(0.25, 420, 0.06, 'lowpass');
@@ -274,25 +322,12 @@ export class TempleAudio {
           break;
         }
         case 'finale': {
-          // Create a warm royal hall reverb bus for rich orchestral trumpets!
-          const reverbLen = Math.floor(this.ctx.sampleRate * 1.6);
-          const ir = this.ctx.createBuffer(2, reverbLen, this.ctx.sampleRate);
-          for (let ch = 0; ch < 2; ch++) {
-            const d = ir.getChannelData(ch);
-            for (let i = 0; i < reverbLen; i++) {
-              d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / reverbLen, 2.6);
-            }
-          }
-          const convolver = this.ctx.createConvolver();
-          convolver.buffer = ir;
-          const revGain = this.ctx.createGain();
-          revGain.gain.value = 0.34;
-          convolver.connect(revGain);
-          revGain.connect(this.sfxGain);
+          // Reuse cached warm royal hall reverb bus for rich orchestral trumpets!
+          const convolver = this.getHallReverb();
 
           const toHall = (node) => {
             node.connect(this.sfxGain);
-            node.connect(convolver);
+            if (convolver) node.connect(convolver);
           };
 
           // Confetti cannon boom + warm timpani hits

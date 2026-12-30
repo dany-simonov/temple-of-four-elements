@@ -17,8 +17,6 @@ export const PLAYER_H = 34;
 
 export const BOX_SIZE = 32;
 
-export const ELEMENTS = ['fire', 'water', 'earth', 'air'];
-
 export const ELEMENT_META = {
   fire: {
     id: 'fire',
@@ -111,31 +109,29 @@ export const GROUP_COLORS = {
   sky:     { main: '#57a8ff', light: '#bddcff', dark: '#1d4978' },
 };
 
-export const TILE_CHAR = {
-  EMPTY: '.',
-  STONE: '#',
-  LAVA: 'L',
-  WATER: 'W',
-  MUD: 'M',
-  ACID: 'A',
+export const ENEMY_TYPES = {
+  beetle: { id: 'beetle', name: 'Жук-страж', w: 28, h: 20, speed: 62, color: '#a33246', accent: '#ff7d6b' },
+  bat:    { id: 'bat',    name: 'Тень-летун', w: 30, h: 22, speed: 78, color: '#6b3fa0', accent: '#d6a4ff' },
+  golem:  { id: 'golem',  name: 'Каменный страж', w: 32, h: 36, speed: 40, color: '#6c6458', accent: '#ff9b38' },
+  totem:  { id: 'totem',  name: 'Тотем', w: 28, h: 34, speed: 0, color: '#5c4934', accent: '#ff5240' },
 };
 
-export const POOL_TYPES = new Set(['lava', 'water', 'mud', 'acid']);
+export const PORTAL_COLORS = {
+  cyan:   { main: '#2ad4ff', light: '#d6f7ff', dark: '#0e5b73' },
+  pink:   { main: '#ff5ca8', light: '#ffd4ea', dark: '#731842' },
+  gold:   { main: '#ffcc33', light: '#fff2b8', dark: '#75530c' },
+  lime:   { main: '#6bf04c', light: '#ddffd4', dark: '#226614' },
+};
 
 export const ABILITY_REACH = {
-  fire: 84,
-  water: 86,
-  earth: 120,
-  air: 210,
+  fire: 90,
+  water: 92,
+  earth: 128,
+  air: 215,
 };
 
-export const LEVEL_SCHEMA_INFO = `
-Tile coordinates (col, row) are 0-indexed inside 28x16 grid.
-Grid strings: 16 strings of length 28:
-  '#' = solid stone
-  '.' = empty air
-  'L' = lava pool (safe: fire)
-  'W' = water pool (safe: water)
-  'M' = mud/spike pit (safe: earth)
-  'A' = acid pool (fatal to all)
-`;
+export const STUN_DURATION = {
+  air: 4.2,
+  earth: 4.8,
+  boulder: 4.0,
+};

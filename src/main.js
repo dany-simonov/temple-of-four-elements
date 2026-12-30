@@ -1,8 +1,8 @@
-import { DT, ELEMENT_META } from './constants.js';
-import { createGameState, stepGame, switchPlayerElement } from './engine.js';
-import { TempleRenderer } from './renderer.js';
-import { TempleAudio } from './audio.js';
-import { LEVELS } from './levels/index.js';
+import { DT, ELEMENT_META } from './constants.js?v=13';
+import { createGameState, stepGame, switchPlayerElement } from './engine.js?v=13';
+import { TempleRenderer } from './renderer.js?v=13';
+import { TempleAudio } from './audio.js?v=13';
+import { LEVELS } from './levels/index.js?v=13';
 
 const STORAGE_KEY = 'temple4_progress_v1';
 const SETTINGS_KEY = 'temple4_settings_v1';
@@ -312,6 +312,7 @@ function openFinaleCelebration() {
   document.getElementById('finale-gems').textContent = `${g}/${tot}`;
   hud.classList.add('hidden');
   abilityBar.classList.add('hidden');
+  mode = 'finale';
   showOverlay('finale');
   audio.unlock();
   audio.consume([{ type: 'finale' }]);
@@ -529,11 +530,17 @@ function startLevel(idx) {
   hud.classList.remove('hidden');
   abilityBar.classList.remove('hidden');
   hudLevelNum.textContent = `${state.level.id}/${LEVELS.length}`;
-  hudLevelTitle.textContent = state.level.title;
+  hudLevelTitle.textContent = `${state.level.title} · ${getLevelTier(state.level.id).label}`;
   hudGems.textContent = `0/${state.gemsTotal}`;
   hudTime.textContent = '00:00';
   updatePlayerPills();
   renderer.bgLevelKey = null;
+}
+
+function getLevelTier(id) {
+  if (id >= 26) return { cls: 'hard', badge: 'СЛОЖНО', label: 'Сложный' };
+  if (id >= 21) return { cls: 'medium', badge: 'СРЕДНИЙ', label: 'Средний' };
+  return { cls: 'easy', badge: 'ЛЁГКИЙ', label: 'Лёгкий' };
 }
 
 function renderLevelsGrid() {
@@ -543,15 +550,15 @@ function renderLevelsGrid() {
   LEVELS.forEach((lvl, idx) => {
     const info = progress[lvl.id];
     const unlocked = isLevelUnlocked(idx);
-    const isHard = lvl.id >= 21;
+    const tier = getLevelTier(lvl.id);
     const isCurrent = idx === firstOpenIdx;
     const btn = document.createElement('button');
-    btn.className = `lvl-btn${info ? ' done' : ''}${unlocked ? '' : ' locked'}${isHard ? ' hard' : ''}${isCurrent ? ' current' : ''}`;
+    btn.className = `lvl-btn ${tier.cls}${info ? ' done' : ''}${unlocked ? '' : ' locked'}${isCurrent ? ' current' : ''}`;
     btn.disabled = !unlocked;
     const dots = lvl.elements.map((e) => `<span class="dot ${e}" title="${ELEMENT_META[e].name}"></span>`).join('');
     btn.innerHTML = `
       ${!unlocked ? '<span class="lvl-lock" title="Сначала пройди предыдущий зал">🔒</span>' : ''}
-      ${isHard ? '<span class="lvl-badge-hard">СЛОЖНО</span>' : ''}
+      <span class="lvl-badge-tier ${tier.cls}">${tier.badge}</span>
       <span class="lvl-num">${lvl.id}</span>
       <span class="lvl-name">${lvl.title}</span>
       <span class="lvl-dots">${dots}</span>
@@ -671,7 +678,7 @@ document.getElementById('btn-finale-boom')?.addEventListener('click', () => {
     spawnConfettiBurst(confettiCanvas.width * 0.85, confettiCanvas.height * 0.85, 130, 1.15);
   }
 });
-document.getElementById('btn-finale-retry')?.addEventListener('click', () => startLevel(currentLevelIdx));
+document.getElementById('btn-finale-retry')?.addEventListener('click', () => startLevel(LEVELS.length - 1));
 document.getElementById('btn-finale-menu')?.addEventListener('click', () => {
   renderLevelsGrid();
   mode = 'levels';
@@ -718,6 +725,7 @@ window.addEventListener('keydown', (e) => {
       showOverlay('levels');
     } else if (state.status === 'won' && e.code === 'Enter') {
       if (currentLevelIdx + 1 < LEVELS.length) startLevel(currentLevelIdx + 1);
+      else openFinaleCelebration();
     }
   }
 });
@@ -766,7 +774,7 @@ function loop(ts) {
       }
       syncFinaleButtons();
       document.getElementById('win-title').textContent =
-        currentLevelIdx + 1 === LEVELS.length ? 'Все 25 залов пройдены!' : `Зал ${lvlId} пройден!`;
+        currentLevelIdx + 1 === LEVELS.length ? `Все ${LEVELS.length} залов пройдены!` : `Зал ${lvlId} пройден!`;
       document.getElementById('win-subtitle').textContent = state.level.title;
       document.getElementById('win-time').textContent = fmtTime(state.time);
       document.getElementById('win-gems').textContent = `${state.gemsCollected}/${state.gemsTotal}`;

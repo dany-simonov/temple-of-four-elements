@@ -13,8 +13,11 @@ import {
   PLAYER_H,
   BOX_SIZE,
   ELEMENT_META,
+  ENEMY_TYPES,
+  PORTAL_COLORS,
   ABILITY_REACH,
-} from './constants.js';
+  STUN_DURATION,
+} from './constants.js?v=13';
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -69,6 +72,9 @@ export function createGameState(level) {
       prevJumpHeld: false,
       prevAbilityHeld: false,
       trailTimer: 0,
+      portalCooldown: 0,
+      lastPortalExitId: null,
+      springAirTimer: 0,
     };
   }
 
@@ -274,18 +280,109 @@ export function createGameState(level) {
     dir: wz.dir || 'up', // 'up' | 'left' | 'right'
   }));
 
-  const boxes = (level.boxes || []).map((b, idx) => ({
+  const boxes = (level.boxes || []).map((b, idx) => {
+    const size = b.rolling ? (b.size ?? 34) : BOX_SIZE;
+    const x = b.col * TILE + (TILE - size) / 2;
+    const y = (b.row + 1) * TILE - size;
+    return {
+      id: idx,
+      heavy: Boolean(b.heavy),
+      rolling: Boolean(b.rolling),
+      spawnX: x,
+      spawnY: y,
+      x,
+      y,
+      w: size,
+      h: size,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      onGround: false,
+      ridingPlatform: null,
+      portalCooldown: 0,
+      lastPortalExitId: null,
+      springAirTimer: 0,
+    };
+  });
+
+  const portals = (level.portals || []).map((pt, idx) => ({
     id: idx,
-    heavy: Boolean(b.heavy),
-    x: b.col * TILE + (TILE - BOX_SIZE) / 2,
-    y: (b.row + 1) * TILE - BOX_SIZE,
-    w: BOX_SIZE,
-    h: BOX_SIZE,
-    vx: 0,
-    vy: 0,
-    onGround: false,
-    ridingPlatform: null,
+    pair: pt.pair || 'a',
+    color: pt.color || 'cyan',
+    col: pt.col,
+    row: pt.row,
+    x: pt.col * TILE + TILE / 2,
+    y: pt.row * TILE + TILE / 2,
+    w: TILE - 6,
+    h: TILE + 6,
+    flash: 0,
   }));
+
+  const springs = (level.springs || []).map((sp, idx) => ({
+    id: idx,
+    col: sp.col,
+    row: sp.row,
+    dir: sp.dir || 'up', // 'up' | 'left' | 'right'
+    power: sp.power ?? 1.0,
+    x: sp.col * TILE + 4,
+    y: (sp.row + 1) * TILE - 14,
+    w: TILE - 8,
+    h: 14,
+    anim: 0,
+    cooldown: 0,
+  }));
+
+  const crumblePlatforms = (level.crumblePlatforms || []).map((cp, idx) => ({
+    id: idx,
+    col: cp.col,
+    row: cp.row,
+    x: cp.col * TILE,
+    y: cp.row * TILE,
+    w: (cp.w ?? 2) * TILE,
+    h: 16,
+    delay: cp.delay ?? 0.55,
+    respawn: cp.respawn ?? 2.8,
+    phase: 'idle', // 'idle' | 'shaking' | 'gone'
+    timer: 0,
+  }));
+
+  const enemies = (level.enemies || []).map((en, idx) => {
+    const meta = ENEMY_TYPES[en.type] || ENEMY_TYPES.beetle;
+    const x = en.col * TILE + (TILE - meta.w) / 2;
+    const y = en.type === 'bat'
+      ? en.row * TILE + (TILE - meta.h) / 2
+      : (en.row + 1) * TILE - meta.h;
+    const minCol = en.minCol ?? Math.max(1, en.col - 3);
+    const maxCol = en.maxCol ?? Math.min(COLS - 2, en.col + 3);
+    const minRow = en.minRow ?? en.row;
+    const maxRow = en.maxRow ?? en.row;
+    return {
+      id: idx,
+      type: en.type || 'beetle',
+      x,
+      y,
+      baseY: y,
+      w: meta.w,
+      h: meta.h,
+      vx: en.type === 'totem' || en.vertical ? 0 : (en.dir ?? 1) * (en.speed ?? meta.speed),
+      vy: en.type === 'bat' && en.vertical ? (en.dir ?? 1) * (en.speed ?? meta.speed) : 0,
+      speed: en.speed ?? meta.speed,
+      facing: en.dir ?? (en.fireDir === 'right' ? 1 : -1),
+      minX: minCol * TILE + 2,
+      maxX: (maxCol + 1) * TILE - meta.w - 2,
+      minY: minRow * TILE + 2,
+      maxY: (maxRow + 1) * TILE - meta.h - 2,
+      vertical: Boolean(en.vertical),
+      fireDir: en.fireDir || 'left',
+      fireRate: en.fireRate ?? 2.4,
+      fireTimer: en.initialDelay ?? 1.2,
+      alive: true,
+      stunTimer: 0,
+      boulderHitCooldown: 0,
+      hitFlash: 0,
+      animTime: idx * 0.7,
+    };
+  });
 
   const torches = level.torches || [];
   const hints = level.hints || [];
@@ -313,6 +410,11 @@ export function createGameState(level) {
     fireWalls,
     windZones,
     boxes,
+    portals,
+    springs,
+    crumblePlatforms,
+    enemies,
+    projectiles: [],
     torches,
     hints,
     particles: [],
@@ -385,7 +487,20 @@ export function spawnRingParticle(state, x, y, color, vx = 0, vy = 0, maxSize = 
   });
 }
 
-function getSolidRects(state, ignoreEntity = null) {
+export function spawnFloatingText(state, x, y, text, color = '#ffe27a', life = 0.85) {
+  if (!state.floatingTexts) return;
+  state.floatingTexts.push({
+    x,
+    y,
+    vy: -42,
+    text,
+    color,
+    life,
+    maxLife: life,
+  });
+}
+
+function getSolidRects(state, ignoreEntity = null, ignorePlatform = null) {
   const solids = [];
   for (const g of state.gates) {
     if (g.progress < 0.82) {
@@ -393,6 +508,7 @@ function getSolidRects(state, ignoreEntity = null) {
     }
   }
   for (const eb of state.earthBlocks) {
+    if (eb === ignorePlatform) continue;
     solids.push({ x: eb.x, y: eb.y, w: eb.w, h: eb.h, kind: 'earthBlock', ref: eb });
   }
   for (const ic of state.iceBlocks) {
@@ -401,7 +517,13 @@ function getSolidRects(state, ignoreEntity = null) {
     }
   }
   for (const p of state.platforms) {
+    if (p === ignorePlatform) continue;
     solids.push({ x: p.x, y: p.y, w: p.w, h: p.h, kind: 'platform', ref: p });
+  }
+  for (const cp of state.crumblePlatforms) {
+    if (cp.phase !== 'gone' && cp !== ignorePlatform) {
+      solids.push({ x: cp.x, y: cp.y, w: cp.w, h: cp.h, kind: 'crumble', ref: cp });
+    }
   }
   for (const b of state.boxes) {
     if (b !== ignoreEntity) {
@@ -427,7 +549,7 @@ function hasLineOfSight(grid, x1, y1, x2, y2) {
   return true;
 }
 
-function resolveEntityX(state, ent, dx, isBox = false, pusherElement = null) {
+function resolveEntityX(state, ent, dx, isBox = false, pusherElement = null, ignorePlatform = null) {
   ent.x += dx;
   const minCol = Math.floor(ent.x / TILE);
   const maxCol = Math.floor((ent.x + ent.w - 0.01) / TILE);
@@ -439,20 +561,21 @@ function resolveEntityX(state, ent, dx, isBox = false, pusherElement = null) {
       if (isTileSolid(state.grid, c, r)) {
         if (dx > 0) ent.x = c * TILE - ent.w;
         else if (dx < 0) ent.x = (c + 1) * TILE;
-        ent.vx = 0;
+        ent.vx = ent.rolling ? -ent.vx * 0.25 : 0;
       }
     }
   }
 
   // Dynamic solids
-  for (const s of getSolidRects(state, ent)) {
+  for (const s of getSolidRects(state, ent, ignorePlatform)) {
+    if (s.kind === 'platform' || s.kind === 'crumble') continue;
     if (!rectsOverlap(ent, s)) continue;
-    // Allow pushing boxes
+    // Allow pushing boxes & rolling boulders
     if (!isBox && s.kind === 'box') {
       const box = s.ref;
       const canPush = !box.heavy || pusherElement === 'earth';
       if (canPush) {
-        const pushFactor = box.heavy ? 0.65 : 0.72;
+        const pushFactor = box.rolling ? (box.heavy ? 0.82 : 0.95) : (box.heavy ? 0.65 : 0.72);
         const pushDx = dx * pushFactor;
         const prevBoxX = box.x;
         resolveEntityX(state, box, pushDx, true, null);
@@ -464,23 +587,38 @@ function resolveEntityX(state, ent, dx, isBox = false, pusherElement = null) {
         }
         if (Math.abs(moved) > 0.2) {
           box.vx = moved / (1 / 60);
+          if (box.rolling) {
+            box.angle += moved / Math.max(8, box.w * 0.5);
+          }
         }
         continue;
       }
     }
+    // Rolling boulder transfers momentum when hitting another box/boulder (billiards effect!)
+    if (isBox && ent.rolling && s.kind === 'box' && Math.abs(ent.vx) > 25) {
+      const other = s.ref;
+      const transfer = ent.vx * 0.88;
+      other.vx = transfer;
+      ent.vx *= 0.15;
+      if (dx > 0) ent.x = other.x - ent.w;
+      else if (dx < 0) ent.x = other.x + other.w;
+      continue;
+    }
     if (dx > 0) ent.x = s.x - ent.w;
     else if (dx < 0) ent.x = s.x + s.w;
-    ent.vx = 0;
+    ent.vx = ent.rolling ? -ent.vx * 0.2 : 0;
   }
 
   ent.x = clamp(ent.x, 0, WIDTH - ent.w);
 }
 
-function resolveEntityY(state, ent, dy, isBox = false) {
+function resolveEntityY(state, ent, dy, isBox = false, ignorePlatform = null, keepCarrier = false) {
   const prevBottom = ent.y + ent.h;
   ent.y += dy;
-  ent.onGround = false;
-  ent.ridingPlatform = null;
+  if (!keepCarrier) {
+    ent.onGround = false;
+    ent.ridingPlatform = null;
+  }
 
   const minCol = Math.floor((ent.x + 1) / TILE);
   const maxCol = Math.floor((ent.x + ent.w - 1) / TILE);
@@ -502,37 +640,94 @@ function resolveEntityY(state, ent, dy, isBox = false) {
     }
   }
 
-  for (const s of getSolidRects(state, ent)) {
+  for (const s of getSolidRects(state, ent, ignorePlatform)) {
     if (!rectsOverlap(ent, s)) continue;
-    const landTol = s.kind === 'platform' ? 18 : 12;
+    const isOneWay = s.kind === 'platform' || s.kind === 'crumble';
+    const landTol = isOneWay ? 18 : 12;
     if (dy >= 0 && prevBottom <= s.y + landTol) {
-      ent.y = s.y - ent.h;
+      const targetY = s.y - ent.h;
+      ent.y = targetY;
       ent.vy = 0;
       ent.onGround = true;
-      if (s.kind === 'platform' || s.kind === 'earthBlock') {
+      if (s.kind === 'platform' || s.kind === 'earthBlock' || s.kind === 'crumble') {
         ent.ridingPlatform = s.ref;
       }
+      if (s.kind === 'crumble' && s.ref.phase === 'idle') {
+        s.ref.phase = 'shaking';
+        s.ref.timer = 0;
+      }
     } else if (dy < 0) {
-      // One-way feel only for thin moving platforms from below? No, solid bottom for blocks/gates/ice
-      if (s.kind === 'platform') {
-        if (ent.y < s.y + s.h && ent.y + ent.h > s.y + s.h && prevBottom > s.y + s.h) {
-          // Allow jumping gently through thin moving platforms from underneath so players don't get stuck
-          continue;
-        }
+      if (isOneWay) {
+        continue;
       }
       ent.y = s.y + s.h;
       ent.vy = 0;
-    } else if (!isBox && s.kind === 'earthBlock') {
-      // If an earthBlock rises while player is slightly overlapping, gently carry them up!
-      if (s.ref.y < ent.y + ent.h && ent.y < s.ref.y + 26) {
-        ent.y = s.ref.y - ent.h;
-        ent.onGround = true;
-        ent.ridingPlatform = s.ref;
+    } else if (!isBox && s.kind === 'earthBlock' && prevBottom <= s.ref.y + 18) {
+      // Gently carry player up only if their feet were near the top of the rising earthBlock
+      ent.y = s.ref.y - ent.h;
+      ent.onGround = true;
+      ent.ridingPlatform = s.ref;
+    }
+  }
+
+  // Re-clamp against solid ceiling tiles & closed gates so rising platforms/earthBlocks NEVER tunnel entities through ceilings!
+  const cMin = Math.floor((ent.x + 1) / TILE);
+  const cMax = Math.floor((ent.x + ent.w - 1) / TILE);
+  const rTop = Math.floor(ent.y / TILE);
+  if (rTop >= 0 && rTop < ROWS) {
+    for (let c = cMin; c <= cMax; c++) {
+      if (isTileSolid(state.grid, c, rTop)) {
+        ent.y = (rTop + 1) * TILE;
+        ent.vy = Math.max(0, ent.vy);
+        break;
       }
+    }
+  }
+  for (const g of state.gates) {
+    if (g.progress < 0.82 && rectsOverlap(ent, g) && ent.y < g.y + g.h && prevBottom > g.y + g.h - 4) {
+      ent.y = g.y + g.h;
+      ent.vy = Math.max(0, ent.vy);
     }
   }
 
   ent.y = clamp(ent.y, 0, HEIGHT - ent.h);
+}
+
+function killEnemy(state, en, element) {
+  if (!en.alive) return;
+  en.alive = false;
+  const cx = en.x + en.w / 2;
+  const cy = en.y + en.h / 2;
+  const color = element === 'fire' ? '#ff7a2b' : '#4ad6ff';
+  spawnBurst(state, cx, cy, color, 20, 150, 0.55, 0.25);
+  spawnRingParticle(state, cx, cy, element === 'fire' ? '#ffe070' : '#c8f6ff', 0, 0, 40, 0.32);
+  spawnFloatingText(state, cx, en.y - 6, 'ПОВЕРЖЕН!', element === 'fire' ? '#ffd166' : '#9beeff', 0.85);
+  state.events.push({ type: 'enemyKill', element, enemyType: en.type });
+}
+
+function stunEnemy(state, en, element, duration, knockVx = 0) {
+  if (!en.alive) return;
+  const cx = en.x + en.w / 2;
+  const cy = en.y + en.h / 2;
+  en.stunTimer = Math.max(en.stunTimer, duration);
+  en.hitFlash = 0.28;
+  if (en.type !== 'totem' && knockVx !== 0) {
+    en.x = clamp(en.x + knockVx * 0.04, en.minX, en.maxX);
+  }
+  const color = element === 'earth' ? '#f0c66c' : element === 'air' ? '#e6f5ff' : '#d8b482';
+  spawnBurst(state, cx, cy, color, 12, 110, 0.42, 0.3);
+  spawnFloatingText(state, cx, en.y - 8, 'СТАН!', color, 0.85);
+  state.events.push({ type: 'enemyStun', element, enemyType: en.type });
+}
+
+function clearProjectilesNear(state, cx, cy, reach, color) {
+  for (let i = state.projectiles.length - 1; i >= 0; i--) {
+    const pr = state.projectiles[i];
+    if (Math.hypot(pr.x - cx, pr.y - cy) <= reach) {
+      spawnBurst(state, pr.x, pr.y, color, 6, 80, 0.28, 0.1);
+      state.projectiles.splice(i, 1);
+    }
+  }
 }
 
 function triggerAbility(state, p) {
@@ -576,6 +771,16 @@ function triggerAbility(state, p) {
         state.events.push({ type: 'melt' });
       }
     }
+    // Kill enemies in flame reach!
+    for (const en of state.enemies) {
+      if (!en.alive) continue;
+      const rx = clamp(cx, en.x, en.x + en.w);
+      const ry = clamp(cy, en.y, en.y + en.h);
+      if (Math.hypot(rx - cx, ry - cy) <= reach) {
+        killEnemy(state, en, 'fire');
+      }
+    }
+    clearProjectilesNear(state, cx, cy, reach, '#ffaa44');
   } else if (el === 'water') {
     spawnBurst(state, cx + p.facing * 18, cy, '#6dd5ff', 14, 130, 0.42, 0.35);
     spawnRingParticle(state, cx + p.facing * 12, cy, '#9beeff', p.facing * 60, 0, 38, 0.3);
@@ -603,13 +808,22 @@ function triggerAbility(state, p) {
         state.events.push({ type: 'activate', kind: 'extinguish' });
       }
     }
+    // Kill enemies in water wave reach!
+    for (const en of state.enemies) {
+      if (!en.alive) continue;
+      const rx = clamp(cx, en.x, en.x + en.w);
+      const ry = clamp(cy, en.y, en.y + en.h);
+      if (Math.hypot(rx - cx, ry - cy) <= reach + 10) {
+        killEnemy(state, en, 'water');
+      }
+    }
+    clearProjectilesNear(state, cx, cy, reach + 12, '#8ce6ff');
   } else if (el === 'earth') {
     state.shake = Math.max(state.shake, 0.22);
     spawnBurst(state, cx, p.y + p.h, '#c98842', 16, 140, 0.45, 0.8);
-    spawnRingParticle(state, cx, p.y + p.h - 4, '#f0c66c', 0, 0, 48, 0.32);
+    spawnRingParticle(state, cx, p.y + p.h - 4, '#f0c66c', 0, 0, 56, 0.32);
     state.events.push({ type: 'ability', element: 'earth' });
 
-    let toggledAny = false;
     for (const eb of state.earthBlocks) {
       if (eb.group) continue; // group-driven blocks controlled by switches
       const rx = clamp(cx, eb.x, eb.x + eb.w);
@@ -617,14 +831,31 @@ function triggerAbility(state, p) {
       const dist = Math.hypot(rx - cx, ry - cy);
       if (dist <= reach) {
         eb.raised = !eb.raised;
-        toggledAny = true;
         spawnBurst(state, eb.x + eb.w / 2, eb.baseY + eb.h, '#b8945e', 14, 110, 0.5, 0.6);
         state.events.push({ type: 'activate', kind: 'earthBlock' });
       }
     }
-    if (!toggledAny) {
-      // Gentle feedback shake only
+    // Stun nearby enemies with tremor shockwave!
+    for (const en of state.enemies) {
+      if (!en.alive) continue;
+      const ex = en.x + en.w / 2;
+      const ey = en.y + en.h / 2;
+      if (Math.hypot(ex - cx, ey - cy) <= reach + 14) {
+        stunEnemy(state, en, 'earth', STUN_DURATION.earth, Math.sign(ex - cx || p.facing) * 260);
+      }
     }
+    // Kick nearby rolling boulders!
+    for (const b of state.boxes) {
+      if (!b.rolling) continue;
+      const bx = b.x + b.w / 2;
+      const by = b.y + b.h / 2;
+      if (Math.hypot(bx - cx, by - cy) <= reach * 0.85) {
+        const dir = Math.sign(bx - cx || p.facing);
+        b.vx = dir * (b.heavy ? 240 : 300);
+        spawnBurst(state, bx, by + b.h * 0.3, '#d6b078', 8, 80, 0.3, 0.5);
+      }
+    }
+    clearProjectilesNear(state, cx, cy, reach, '#f0c66c');
   } else if (el === 'air') {
     spawnRingParticle(state, cx + p.facing * 20, cy, '#eef7ff', p.facing * 240, 0, 34, 0.38);
     for (let i = 0; i < 10; i++) {
@@ -658,18 +889,33 @@ function triggerAbility(state, p) {
       }
     }
 
-    // Also push nearby light boxes horizontally!
+    // Stun enemies with gust of wind!
+    for (const en of state.enemies) {
+      if (!en.alive) continue;
+      const ex = en.x + en.w / 2;
+      const ey = en.y + en.h / 2;
+      const dx = ex - cx;
+      const dy = ey - cy;
+      const inFront = Math.sign(dx || p.facing) === p.facing && Math.abs(dx) <= reach && Math.abs(dy) <= 78;
+      const veryClose = Math.hypot(dx, dy) <= 76;
+      if ((inFront || veryClose) && hasLineOfSight(state.grid, cx, cy, ex, ey)) {
+        stunEnemy(state, en, 'air', STUN_DURATION.air, p.facing * 420);
+      }
+    }
+
+    // Also push nearby light boxes / rolling boulders horizontally!
     for (const b of state.boxes) {
       if (b.heavy) continue;
       const bx = b.x + b.w / 2;
       const by = b.y + b.h / 2;
       const dx = bx - cx;
       const dy = by - cy;
-      if (Math.sign(dx || p.facing) === p.facing && Math.abs(dx) <= 135 && Math.abs(dy) <= 50) {
-        b.vx = p.facing * 260;
+      if (Math.sign(dx || p.facing) === p.facing && Math.abs(dx) <= 155 && Math.abs(dy) <= 56) {
+        b.vx = p.facing * (b.rolling ? 330 : 260);
         spawnBurst(state, bx, by, '#e8f4ff', 8, 90, 0.3, 0.1);
       }
     }
+    clearProjectilesNear(state, cx + p.facing * 48, cy, 110, '#eef7ff');
   }
 }
 
@@ -677,7 +923,7 @@ export function stepGame(state, input, dt) {
   state.time += dt;
   state.shake = Math.max(0, state.shake - dt * 1.4);
 
-  // Update particles always (so death/win bursts animate cleanly)
+  // Update particles & floating texts always (so death/win bursts animate cleanly)
   for (let i = state.particles.length - 1; i >= 0; i--) {
     const pt = state.particles[i];
     pt.life -= dt;
@@ -692,6 +938,21 @@ export function stepGame(state, input, dt) {
       const t = 1 - pt.life / pt.maxLife;
       pt.size = 6 + (pt.maxSize - 6) * t;
     }
+  }
+  for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = state.floatingTexts[i];
+    ft.life -= dt;
+    if (ft.life <= 0) {
+      state.floatingTexts.splice(i, 1);
+      continue;
+    }
+    ft.y += ft.vy * dt;
+    ft.vy *= Math.pow(0.25, dt);
+  }
+  for (const pt of state.portals) pt.flash = Math.max(0, pt.flash - dt * 2.5);
+  for (const sp of state.springs) {
+    sp.anim = Math.max(0, sp.anim - dt * 4.5);
+    sp.cooldown = Math.max(0, sp.cooldown - dt);
   }
 
   if (state.status === 'won') {
@@ -839,25 +1100,75 @@ export function stepGame(state, input, dt) {
     else if (eb.progress > target) eb.progress = Math.max(target, eb.progress - spd);
     const eased = eb.progress * eb.progress * (3 - 2 * eb.progress);
     eb.y = eb.baseY - eb.risePx * eased;
+    // Prevent a lowering earthBlock from clipping through players standing below it
+    if (eb.y > eb.prevY) {
+      for (const el of state.elements) {
+        const p = state.players[el];
+        if (!p || p.dead || p.ridingPlatform === eb) continue;
+        if (rectsOverlap(p, eb)) {
+          const pushLeft = eb.x - p.w;
+          const pushRight = eb.x + eb.w;
+          const distLeft = Math.abs(p.x - pushLeft);
+          const distRight = Math.abs(p.x - pushRight);
+          if (distLeft <= distRight) {
+            resolveEntityX(state, p, pushLeft - p.x, false, el, eb);
+          } else {
+            resolveEntityX(state, p, pushRight - p.x, false, el, eb);
+          }
+          if (rectsOverlap(p, eb)) {
+            // Both sides blocked: stop lowering at player's head so player is never crushed/clipped
+            eb.y = p.y - eb.h;
+            eb.progress = Math.max(0, Math.min(1, (eb.baseY - eb.y) / Math.max(1, eb.risePx)));
+          }
+        }
+      }
+    }
   }
 
-  // Carry entities riding moving platforms / earth blocks
+  // Update crumbling platforms
+  for (const cp of state.crumblePlatforms) {
+    if (cp.phase === 'shaking') {
+      cp.timer += dt;
+      if (cp.timer >= cp.delay) {
+        cp.phase = 'gone';
+        cp.timer = 0;
+        spawnBurst(state, cp.x + cp.w / 2, cp.y + cp.h / 2, '#b89e74', 10, 95, 0.45, 0.9);
+        state.events.push({ type: 'crumble' });
+      }
+    } else if (cp.phase === 'gone') {
+      cp.timer += dt;
+      if (cp.timer >= cp.respawn) {
+        cp.phase = 'idle';
+        cp.timer = 0;
+      }
+    }
+  }
+
+  // Carry entities riding moving platforms / earth blocks WITH collision checks (no wall/ceiling clipping!)
   for (const el of state.elements) {
     const p = state.players[el];
     if (!p || p.dead || !p.ridingPlatform) continue;
     const rp = p.ridingPlatform;
+    if (rp.phase === 'gone') {
+      p.ridingPlatform = null;
+      continue;
+    }
     const dx = rp.prevX !== undefined ? rp.x - rp.prevX : 0;
     const dy = rp.prevY !== undefined ? rp.y - rp.prevY : 0;
-    p.x = clamp(p.x + dx, 0, WIDTH - p.w);
-    p.y = clamp(p.y + dy, 0, HEIGHT - p.h);
+    if (dx !== 0) resolveEntityX(state, p, dx, false, el, rp);
+    if (dy !== 0) resolveEntityY(state, p, dy, false, rp, true);
   }
   for (const b of state.boxes) {
     if (!b.ridingPlatform) continue;
     const rp = b.ridingPlatform;
+    if (rp.phase === 'gone') {
+      b.ridingPlatform = null;
+      continue;
+    }
     const dx = rp.prevX !== undefined ? rp.x - rp.prevX : 0;
     const dy = rp.prevY !== undefined ? rp.y - rp.prevY : 0;
-    b.x = clamp(b.x + dx, 0, WIDTH - b.w);
-    b.y = clamp(b.y + dy, 0, HEIGHT - b.h);
+    if (dx !== 0) resolveEntityX(state, b, dx, true, null, rp);
+    if (dy !== 0) resolveEntityY(state, b, dy, true, rp, true);
   }
 
   // 6. Update players
@@ -872,6 +1183,8 @@ export function stepGame(state, input, dt) {
     p.abilityCooldown = Math.max(0, p.abilityCooldown - dt);
     p.abilityFlash = Math.max(0, p.abilityFlash - dt);
     p.dashTimer = Math.max(0, p.dashTimer - dt);
+    p.portalCooldown = Math.max(0, p.portalCooldown - dt);
+    p.springAirTimer = Math.max(0, p.springAirTimer - dt);
     p.animTime += dt;
 
     // Input movement
@@ -903,9 +1216,18 @@ export function stepGame(state, input, dt) {
         targetVx = meta.speed;
         p.facing = 1;
       }
-      const accel = p.onGround ? 18 : 11;
-      p.vx += (targetVx - p.vx) * Math.min(1, dt * accel);
-      if (Math.abs(p.vx) < 2 && targetVx === 0) p.vx = 0;
+      if (p.springAirTimer > 0 && !p.onGround) {
+        // Preserve diagonal spring launch momentum cleanly!
+        if (targetVx !== 0 && Math.sign(targetVx) !== Math.sign(p.vx)) {
+          p.vx += (targetVx - p.vx) * Math.min(1, dt * 6);
+        } else {
+          p.vx *= Math.pow(0.72, dt);
+        }
+      } else {
+        const accel = p.onGround ? 18 : 11;
+        p.vx += (targetVx - p.vx) * Math.min(1, dt * accel);
+        if (Math.abs(p.vx) < 2 && targetVx === 0) p.vx = 0;
+      }
     }
 
     // Coyote time & jump reset
@@ -978,7 +1300,7 @@ export function stepGame(state, input, dt) {
     } else {
       p.gliding = false;
     }
-    p.vy = clamp(p.vy, -620, MAX_FALL);
+    p.vy = clamp(p.vy, -920, MAX_FALL);
 
     const wasOnGround = p.onGround;
     resolveEntityX(state, p, p.vx * dt, false, el);
@@ -1045,6 +1367,61 @@ export function stepGame(state, input, dt) {
       }
     }
 
+    // Check springs (bounce pads)
+    for (const sp of state.springs) {
+      if (rectsOverlap(p, { x: sp.x - 2, y: sp.y - 6, w: sp.w + 4, h: sp.h + 6 }) && sp.cooldown <= 0) {
+        sp.cooldown = 0.2;
+        sp.anim = 1;
+        if (sp.dir === 'up') {
+          p.vy = -700 * sp.power;
+        } else if (sp.dir === 'left') {
+          p.vx = -470 * sp.power;
+          p.vy = -510 * sp.power;
+          p.springAirTimer = 0.65;
+        } else {
+          p.vx = 470 * sp.power;
+          p.vy = -510 * sp.power;
+          p.springAirTimer = 0.65;
+        }
+        p.onGround = false;
+        p.jumpsLeft = meta.maxJumps;
+        p.scaleX = 0.74;
+        p.scaleY = 1.3;
+        spawnBurst(state, sp.x + sp.w / 2, sp.y, '#ffe070', 10, 120, 0.35, 0.3);
+        state.events.push({ type: 'spring' });
+        break;
+      }
+    }
+
+    // Check portals (paired teleportation — wait until leaving destination box before re-entering!)
+    if (p.lastPortalExitId !== null) {
+      const ex = state.portals.find((o) => o.id === p.lastPortalExitId);
+      if (!ex || !rectsOverlap(p, { x: ex.x - ex.w / 2 - 4, y: ex.y - ex.h / 2 - 4, w: ex.w + 8, h: ex.h + 8 })) {
+        p.lastPortalExitId = null;
+      }
+    }
+    if (p.portalCooldown <= 0 && p.lastPortalExitId === null) {
+      for (const pt of state.portals) {
+        const px = pt.x - pt.w / 2;
+        const py = pt.y - pt.h / 2;
+        if (!rectsOverlap(p, { x: px, y: py, w: pt.w, h: pt.h })) continue;
+        const dest = state.portals.find((o) => o.pair === pt.pair && o.id !== pt.id);
+        if (!dest) continue;
+        const pcol = PORTAL_COLORS[pt.color] || PORTAL_COLORS.cyan;
+        spawnBurst(state, p.x + p.w / 2, p.y + p.h / 2, pcol.light, 12, 110, 0.4, 0);
+        p.x = clamp(dest.x - p.w / 2, 0, WIDTH - p.w);
+        p.y = clamp(dest.y + 10 - p.h, 0, HEIGHT - p.h);
+        p.portalCooldown = 0.45;
+        p.lastPortalExitId = dest.id;
+        pt.flash = 1;
+        dest.flash = 1;
+        spawnBurst(state, p.x + p.w / 2, p.y + p.h / 2, pcol.main, 14, 120, 0.45, 0);
+        spawnFloatingText(state, dest.x, dest.y - 26, 'ПОРТАЛ', pcol.light, 0.6);
+        state.events.push({ type: 'portal' });
+        break;
+      }
+    }
+
     // Collect gems
     const pcx = p.x + p.w / 2;
     const pcy = p.y + p.h / 2;
@@ -1059,13 +1436,203 @@ export function stepGame(state, input, dt) {
     }
   }
 
-  // 7. Update boxes physics
+  // 7. Update boxes & rolling boulders physics
   for (const b of state.boxes) {
-    b.vx *= Math.pow(0.08, dt);
+    b.portalCooldown = Math.max(0, b.portalCooldown - dt);
+    b.springAirTimer = Math.max(0, b.springAirTimer - dt);
+    const prevX = b.x;
+    const drag = b.springAirTimer > 0 && !b.onGround ? 0.72 : (b.rolling ? 0.62 : 0.08);
+    b.vx *= Math.pow(drag, dt);
     if (Math.abs(b.vx) < 2) b.vx = 0;
-    b.vy = clamp(b.vy + GRAVITY * dt, -400, MAX_FALL);
+    b.vy = clamp(b.vy + GRAVITY * dt, -900, MAX_FALL);
     resolveEntityX(state, b, b.vx * dt, true, null);
     resolveEntityY(state, b, b.vy * dt, true);
+    if (b.rolling) {
+      b.angle += (b.x - prevX) / Math.max(8, b.w * 0.5);
+    }
+
+    // Springs bounce boxes & boulders too!
+    for (const sp of state.springs) {
+      if (rectsOverlap(b, { x: sp.x - 2, y: sp.y - 6, w: sp.w + 4, h: sp.h + 6 }) && sp.cooldown <= 0) {
+        sp.cooldown = 0.22;
+        sp.anim = 1;
+        if (sp.dir === 'up') b.vy = -660 * sp.power;
+        else if (sp.dir === 'left') { b.vx = -420 * sp.power; b.vy = -490 * sp.power; b.springAirTimer = 0.7; }
+        else { b.vx = 420 * sp.power; b.vy = -490 * sp.power; b.springAirTimer = 0.7; }
+        b.onGround = false;
+        spawnBurst(state, sp.x + sp.w / 2, sp.y, '#ffe070', 8, 95, 0.3, 0.4);
+        state.events.push({ type: 'spring' });
+        break;
+      }
+    }
+
+    // Portals teleport boxes & rolling boulders (no infinite ping-pong!)
+    if (b.lastPortalExitId !== null) {
+      const ex = state.portals.find((o) => o.id === b.lastPortalExitId);
+      if (!ex || !rectsOverlap(b, { x: ex.x - ex.w / 2 - 4, y: ex.y - ex.h / 2 - 4, w: ex.w + 8, h: ex.h + 8 })) {
+        b.lastPortalExitId = null;
+      }
+    }
+    if (b.portalCooldown <= 0 && b.lastPortalExitId === null) {
+      for (const pt of state.portals) {
+        const px = pt.x - pt.w / 2;
+        const py = pt.y - pt.h / 2;
+        if (!rectsOverlap(b, { x: px, y: py, w: pt.w, h: pt.h })) continue;
+        const dest = state.portals.find((o) => o.pair === pt.pair && o.id !== pt.id);
+        if (!dest) continue;
+        const pcol = PORTAL_COLORS[pt.color] || PORTAL_COLORS.cyan;
+        spawnBurst(state, b.x + b.w / 2, b.y + b.h / 2, pcol.light, 10, 90, 0.38, 0);
+        b.x = clamp(dest.x - b.w / 2, 0, WIDTH - b.w);
+        b.y = clamp(dest.y + 10 - b.h, 0, HEIGHT - b.h);
+        b.portalCooldown = 0.5;
+        b.lastPortalExitId = dest.id;
+        pt.flash = 1;
+        dest.flash = 1;
+        spawnBurst(state, b.x + b.w / 2, b.y + b.h / 2, pcol.main, 12, 100, 0.4, 0);
+        state.events.push({ type: 'portal' });
+        break;
+      }
+    }
+
+    // Anti-softlock: respawn box/boulder if it falls into ANY hazard pool (A, L, W, M)
+    const bc = Math.floor((b.x + b.w / 2) / TILE);
+    const br = Math.floor((b.y + b.h - 4) / TILE);
+    const cellCh = br >= 0 && br < ROWS && bc >= 0 && bc < COLS ? state.grid[br][bc] : '.';
+    if (cellCh === 'A' || cellCh === 'L' || cellCh === 'W' || cellCh === 'M') {
+      const fx = cellCh === 'A' ? '#99ff55' : cellCh === 'L' ? '#ff7733' : cellCh === 'W' ? '#55ccff' : '#9c7853';
+      spawnBurst(state, b.x + b.w / 2, b.y + b.h / 2, fx, 10, 90, 0.35, 0.2);
+      b.x = b.spawnX;
+      b.y = b.spawnY;
+      b.vx = 0;
+      b.vy = 0;
+      b.lastPortalExitId = null;
+      spawnBurst(state, b.x + b.w / 2, b.y + b.h / 2, '#f0c66c', 10, 90, 0.4, 0.2);
+    }
+
+    // Rolling boulder plows through and stuns enemies it smashes into (with cooldown so no stun-spam!)
+    if (b.rolling && (Math.abs(b.vx) > 45 || Math.abs(b.vy) > 90)) {
+      for (const en of state.enemies) {
+        if (!en.alive || en.boulderHitCooldown > 0 || !rectsOverlap(b, en)) continue;
+        en.boulderHitCooldown = 0.85;
+        stunEnemy(state, en, 'boulder', STUN_DURATION.boulder, Math.sign(b.vx || 1) * 200);
+        b.vx *= 0.85;
+      }
+    }
+  }
+
+  // 7b. Update enemies & projectiles
+  for (const en of state.enemies) {
+    if (!en.alive) continue;
+    en.animTime += dt;
+    en.hitFlash = Math.max(0, en.hitFlash - dt);
+    en.boulderHitCooldown = Math.max(0, en.boulderHitCooldown - dt);
+
+    if (en.stunTimer > 0) {
+      en.stunTimer = Math.max(0, en.stunTimer - dt);
+      continue;
+    }
+
+    if (en.type === 'totem') {
+      en.fireTimer -= dt;
+      if (en.fireTimer <= 0) {
+        en.fireTimer = en.fireRate;
+        const speed = 155;
+        const vx = en.fireDir === 'left' ? -speed : en.fireDir === 'right' ? speed : 0;
+        const vy = en.fireDir === 'up' ? -speed : en.fireDir === 'down' ? speed : 0;
+        state.projectiles.push({
+          x: en.x + en.w / 2 + Math.sign(vx) * 14,
+          y: en.y + en.h / 2 - 4 + Math.sign(vy) * 12,
+          vx,
+          vy,
+          r: 6,
+          life: 4.5,
+        });
+        state.events.push({ type: 'shoot' });
+      }
+    } else if (en.type === 'bat') {
+      if (en.vertical) {
+        en.y += (en.vy || en.speed) * dt;
+        if (en.y <= en.minY) { en.y = en.minY; en.vy = Math.abs(en.speed); }
+        else if (en.y >= en.maxY) { en.y = en.maxY; en.vy = -Math.abs(en.speed); }
+      } else {
+        en.x += en.vx * dt;
+        if (en.x <= en.minX) { en.x = en.minX; en.vx = Math.abs(en.speed); en.facing = 1; }
+        else if (en.x >= en.maxX) { en.x = en.maxX; en.vx = -Math.abs(en.speed); en.facing = -1; }
+        en.y = en.baseY + Math.sin(en.animTime * 4.2) * 8;
+      }
+    } else {
+      // Ground patrollers: beetle & golem
+      en.x += en.vx * dt;
+      let flip = false;
+      if (en.x <= en.minX) { en.x = en.minX; flip = true; }
+      else if (en.x >= en.maxX) { en.x = en.maxX; flip = true; }
+
+      // Turn at walls or ledges
+      const aheadX = en.vx > 0 ? en.x + en.w + 2 : en.x - 2;
+      const aheadCol = Math.floor(aheadX / TILE);
+      const midRow = Math.floor((en.y + en.h * 0.5) / TILE);
+      const floorRow = Math.floor((en.y + en.h + 4) / TILE);
+      if (isTileSolid(state.grid, aheadCol, midRow)) flip = true;
+      else if (floorRow < ROWS && !isTileSolid(state.grid, aheadCol, floorRow)) flip = true;
+
+      if (flip) {
+        en.vx = -en.vx;
+        en.facing = en.vx >= 0 ? 1 : -1;
+      }
+    }
+
+    // Contact check with players (Fire dashing kills the enemy instead!)
+    const hitbox = { x: en.x + 3, y: en.y + 3, w: en.w - 6, h: en.h - 4 };
+    for (const el of state.elements) {
+      const p = state.players[el];
+      if (!p || p.dead) continue;
+      if (!rectsOverlap(p, hitbox)) continue;
+      if (el === 'fire' && p.dashTimer > 0) {
+        killEnemy(state, en, 'fire');
+        break;
+      }
+      const meta = ENEMY_TYPES[en.type] || ENEMY_TYPES.beetle;
+      killPlayer(state, p, 'enemy', `${ELEMENT_META[el].name} побеждён: ${meta.name}!`);
+    }
+  }
+
+  // Update enemy projectiles
+  for (let i = state.projectiles.length - 1; i >= 0; i--) {
+    const pr = state.projectiles[i];
+    pr.life -= dt;
+    pr.x += pr.vx * dt;
+    pr.y += pr.vy * dt;
+    const c = Math.floor(pr.x / TILE);
+    const r = Math.floor(pr.y / TILE);
+    let hitWall = pr.life <= 0 || isTileSolid(state.grid, c, r);
+    if (!hitWall) {
+      const prBox = { x: pr.x - pr.r, y: pr.y - pr.r, w: pr.r * 2, h: pr.r * 2 };
+      for (const s of getSolidRects(state, null)) {
+        if (s.kind !== 'platform' && s.kind !== 'crumble' && rectsOverlap(prBox, s)) {
+          hitWall = true;
+          break;
+        }
+      }
+      if (!hitWall) {
+        for (const el of state.elements) {
+          const p = state.players[el];
+          if (!p || p.dead) continue;
+          if (rectsOverlap(prBox, p)) {
+            if (el === 'fire' && p.dashTimer > 0) {
+              hitWall = true;
+              break;
+            }
+            killPlayer(state, p, 'projectile', `${ELEMENT_META[el].name} поражён снарядом тотема!`);
+            hitWall = true;
+            break;
+          }
+        }
+      }
+    }
+    if (hitWall) {
+      spawnBurst(state, pr.x, pr.y, '#ff7847', 6, 75, 0.25, 0.1);
+      state.projectiles.splice(i, 1);
+    }
   }
 
   // 8. Check doors & victory
@@ -1098,7 +1665,7 @@ export function stepGame(state, input, dt) {
   }
 }
 
-function killPlayer(state, p, pool) {
+function killPlayer(state, p, pool, customReason = null) {
   if (p.dead) return;
   p.dead = true;
   state.status = 'dead';
@@ -1112,7 +1679,7 @@ function killPlayer(state, p, pool) {
     acid: `${elName} попал в кислоту!`,
     fireWall: `${elName} коснулся пламени!`,
   };
-  state.deadReason = reasonMap[pool] || `${elName} погиб!`;
+  state.deadReason = customReason || reasonMap[pool] || `${elName} погиб!`;
   spawnBurst(state, p.x + p.w / 2, p.y + p.h / 2, ELEMENT_META[p.id].color, 20, 150, 0.65, 0.35);
   state.events.push({ type: 'dead', element: p.id, pool });
 }
