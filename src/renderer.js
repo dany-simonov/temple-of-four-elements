@@ -11,7 +11,7 @@ import {
   BUMPER_COLORS,
   PHASE_COLORS,
   GRAVITY_ZONE_COLOR,
-} from './constants.js?v=18';
+} from './constants.js?v=19';
 
 function seededRand(seed) {
   let s = seed % 2147483647;
@@ -29,6 +29,9 @@ export class TempleRenderer {
     this.bgCanvas = null;
     this.bgLevelKey = null;
     this.vines = [];
+    this.splitActive = false;
+    this.splitMode = 'h'; // 'h' (left/right) | 'v' (top/bottom)
+    this.splitKey = null;
   }
 
   prepareLevel(state) {
@@ -36,7 +39,7 @@ export class TempleRenderer {
     const worldH = state.worldH || HEIGHT;
     const cols = state.cols || COLS;
     const rows = state.rows || ROWS;
-    const key = `${state.level.id}:${state.level.title}:${worldW}`;
+    const key = `${state.level.id}:${state.level.title}:${worldW}:${worldH}`;
     if (this.bgLevelKey === key && this.bgCanvas) return;
     this.bgLevelKey = key;
 
@@ -230,23 +233,19 @@ export class TempleRenderer {
     }
   }
 
-  render(state) {
-    this.prepareLevel(state);
-    const ctx = this.ctx;
+  drawWorldView(ctx, state, camX, camY, viewW, viewH) {
     ctx.save();
-
-    const worldW = state.worldW || WIDTH;
-    const camX = Math.max(0, Math.min(Math.max(0, worldW - WIDTH), Math.round(state.camX || 0)));
-
-    // Subtle screen shake + smooth camera scroll
+    // Subtle screen shake + smooth 2D camera scroll
     if (state.shake > 0) {
       const mag = state.shake * 7;
       ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
     }
-    ctx.translate(-camX, 0);
+    ctx.translate(-camX, -camY);
 
     // 1. Pre-baked temple background + stone blocks (visible slice)
-    ctx.drawImage(this.bgCanvas, camX, 0, WIDTH, HEIGHT, camX, 0, WIDTH, HEIGHT);
+    const srcW = Math.min(viewW, Math.max(1, this.bgCanvas.width - camX));
+    const srcH = Math.min(viewH, Math.max(1, this.bgCanvas.height - camY));
+    ctx.drawImage(this.bgCanvas, camX, camY, srcW, srcH, camX, camY, srcW, srcH);
 
     // 2. Subtle glowing conduits linking mechanisms of the same group
     this.drawConduits(ctx, state);
@@ -297,7 +296,8 @@ export class TempleRenderer {
     // 11. Pushable boxes & rolling boulders
     for (const box of state.boxes) this.drawBox(ctx, box);
 
-    // 11b. Enemies & projectiles
+    // 11b. Boss core, enemies & projectiles
+    if (state.boss && state.boss.alive) this.drawBoss(ctx, state.boss, state.time);
     for (const en of state.enemies) if (en.alive) this.drawEnemy(ctx, en, state.time);
     for (const pr of state.projectiles) this.drawProjectile(ctx, pr, state.time);
 
@@ -320,22 +320,283 @@ export class TempleRenderer {
     // 14. Particles & floating combat/mechanic texts
     this.drawParticles(ctx, state.particles);
     this.drawFloatingTexts(ctx, state.floatingTexts);
-
     ctx.restore();
+  }
 
-    // 15. Screen-space subtle vignette + off-screen teammate arrows (for wide scrolling levels!)
+  drawSplitBadge(ctx, x, y, text, color) {
+    ctx.save();
+    ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
+    const w = ctx.measureText(text).width + 16;
+    ctx.fillStyle = 'rgba(18, 14, 10, 0.8)';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.6;
+    this.roundRect(ctx, x, y, w, 22, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + 8, y + 11);
+    ctx.restore();
+  }
+
+  render(state) {
+    this.prepareLevel(state);
+    const ctx = this.ctx;
+    const worldW = state.worldW || WIDTH;
+    const worldH = state.worldH || HEIGHT;
+    const scrollX = worldW > WIDTH;
+    const scrollY = worldH > HEIGHT;
+
+    if (this.splitKey !== state.level.id) {
+      this.splitKey = state.level.id;
+      this.splitActive = false;
+    }
+
+    // Dynamic split-screen with hysteresis when P1 & P2 move far apart on scrolling levels!
+    const p1 = state.activeP1 ? state.players[state.activeP1] : null;
+    const p2 = state.activeP2 ? state.players[state.activeP2] : null;
+    let useSplit = false;
+    if ((scrollX || scrollY) && p1 && !p1.dead && p2 && !p2.dead) {
+      const dx = Math.abs((p1.x + p1.w / 2) - (p2.x + p2.w / 2));
+      const dy = Math.abs((p1.y + p1.h / 2) - (p2.y + p2.h / 2));
+      const enterX = scrollX && dx > WIDTH * 0.72;
+      const enterY = scrollY && dy > HEIGHT * 0.72;
+      const stayX = scrollX && dx > WIDTH * 0.56;
+      const stayY = scrollY && dy > HEIGHT * 0.56;
+      if (!this.splitActive && (enterX || enterY)) {
+        this.splitActive = true;
+      } else if (this.splitActive && !stayX && !stayY) {
+        this.splitActive = false;
+      }
+      if (this.splitActive) {
+        if (scrollX && !scrollY) this.splitMode = 'h';
+        else if (scrollY && !scrollX) this.splitMode = 'v';
+        else this.splitMode = dx / WIDTH >= dy / HEIGHT ? 'h' : 'v';
+        useSplit = true;
+      }
+    } else {
+      this.splitActive = false;
+    }
+
+    if (useSplit) {
+      const m1 = ELEMENT_META[p1.id];
+      const m2 = ELEMENT_META[p2.id];
+      if (this.splitMode === 'h') {
+        const hw = WIDTH / 2;
+        const p1Left = p1.x + p1.w / 2 <= p2.x + p2.w / 2;
+        const leftP = p1Left ? p1 : p2;
+        const rightP = p1Left ? p2 : p1;
+        const lm = p1Left ? m1 : m2;
+        const rm = p1Left ? m2 : m1;
+
+        const lCamX = Math.max(0, Math.min(Math.max(0, worldW - hw), Math.round(leftP.x + leftP.w / 2 - hw / 2)));
+        const lCamY = Math.max(0, Math.min(Math.max(0, worldH - HEIGHT), Math.round(leftP.y + leftP.h / 2 - HEIGHT / 2)));
+        const rCamX = Math.max(0, Math.min(Math.max(0, worldW - hw), Math.round(rightP.x + rightP.w / 2 - hw / 2)));
+        const rCamY = Math.max(0, Math.min(Math.max(0, worldH - HEIGHT), Math.round(rightP.y + rightP.h / 2 - HEIGHT / 2)));
+
+        ctx.save();
+        ctx.beginPath(); ctx.rect(0, 0, hw, HEIGHT); ctx.clip();
+        this.drawWorldView(ctx, state, lCamX, lCamY, hw, HEIGHT);
+        ctx.restore();
+
+        ctx.save();
+        ctx.beginPath(); ctx.rect(hw, 0, hw, HEIGHT); ctx.clip();
+        ctx.translate(hw, 0);
+        this.drawWorldView(ctx, state, rCamX, rCamY, hw, HEIGHT);
+        ctx.restore();
+
+        // Crisp golden antique divider beam
+        ctx.save();
+        ctx.fillStyle = '#14100a';
+        ctx.fillRect(hw - 3, 0, 6, HEIGHT);
+        ctx.fillStyle = '#e7c478';
+        ctx.fillRect(hw - 1, 0, 2, HEIGHT);
+        ctx.restore();
+
+        const topBadgeY = (state.boss && state.boss.alive) ? 58 : 10;
+        this.drawSplitBadge(ctx, 10, topBadgeY, `И${lm.player} · ${lm.name}`, lm.color);
+        this.drawSplitBadge(ctx, hw + 10, topBadgeY, `И${rm.player} · ${rm.name}`, rm.color);
+      } else {
+        const hh = HEIGHT / 2;
+        const p1Top = p1.y + p1.h / 2 <= p2.y + p2.h / 2;
+        const topP = p1Top ? p1 : p2;
+        const botP = p1Top ? p2 : p1;
+        const tm = p1Top ? m1 : m2;
+        const bm = p1Top ? m2 : m1;
+
+        const tCamX = Math.max(0, Math.min(Math.max(0, worldW - WIDTH), Math.round(topP.x + topP.w / 2 - WIDTH / 2)));
+        const tCamY = Math.max(0, Math.min(Math.max(0, worldH - hh), Math.round(topP.y + topP.h / 2 - hh / 2)));
+        const bCamX = Math.max(0, Math.min(Math.max(0, worldW - WIDTH), Math.round(botP.x + botP.w / 2 - WIDTH / 2)));
+        const bCamY = Math.max(0, Math.min(Math.max(0, worldH - hh), Math.round(botP.y + botP.h / 2 - hh / 2)));
+
+        ctx.save();
+        ctx.beginPath(); ctx.rect(0, 0, WIDTH, hh); ctx.clip();
+        this.drawWorldView(ctx, state, tCamX, tCamY, WIDTH, hh);
+        ctx.restore();
+
+        ctx.save();
+        ctx.beginPath(); ctx.rect(0, hh, WIDTH, hh); ctx.clip();
+        ctx.translate(0, hh);
+        this.drawWorldView(ctx, state, bCamX, bCamY, WIDTH, hh);
+        ctx.restore();
+
+        // Crisp golden horizontal divider beam
+        ctx.save();
+        ctx.fillStyle = '#14100a';
+        ctx.fillRect(0, hh - 3, WIDTH, 6);
+        ctx.fillStyle = '#e7c478';
+        ctx.fillRect(0, hh - 1, WIDTH, 2);
+        ctx.restore();
+
+        this.drawSplitBadge(ctx, 10, 10, `И${tm.player} · ${tm.name}`, tm.color);
+        this.drawSplitBadge(ctx, 10, hh + 10, `И${bm.player} · ${bm.name}`, bm.color);
+      }
+
+      if (state.boss && state.boss.alive) {
+        this.drawBossBar(ctx, state.boss);
+      }
+      return;
+    }
+
+    // Unified single-screen rendering (normal & when players are close!)
+    const camX = Math.max(0, Math.min(Math.max(0, worldW - WIDTH), Math.round(state.camX || 0)));
+    const camY = Math.max(0, Math.min(Math.max(0, worldH - HEIGHT), Math.round(state.camY || 0)));
+    this.drawWorldView(ctx, state, camX, camY, WIDTH, HEIGHT);
+
+    // 15. Screen-space subtle vignette + off-screen teammate arrows (for scrolling levels)
     const vig = ctx.createRadialGradient(WIDTH / 2, HEIGHT / 2, HEIGHT * 0.44, WIDTH / 2, HEIGHT / 2, WIDTH * 0.66);
     vig.addColorStop(0, 'rgba(0,0,0,0)');
     vig.addColorStop(1, 'rgba(0,0,0,0.32)');
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-    if (worldW > WIDTH) {
-      this.drawOffscreenIndicators(ctx, state, camX);
+    if (scrollX || scrollY) {
+      this.drawOffscreenIndicators(ctx, state, camX, camY);
+    }
+    if (state.boss && state.boss.alive) {
+      this.drawBossBar(ctx, state.boss);
     }
   }
 
-  drawOffscreenIndicators(ctx, state, camX) {
+  drawBoss(ctx, b, t) {
+    ctx.save();
+    // Draw glowing summoning rune pads on each mob spawner
+    for (let i = 0; i < b.spawners.length; i++) {
+      const sp = b.spawners[i];
+      const sx = sp.col * TILE + TILE / 2;
+      const sy = (sp.row + 1) * TILE - 4;
+      const isNext = i === (b.spawnerIdx % b.spawners.length);
+      const pulse = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * (isNext ? 9 : 3) + i));
+      ctx.fillStyle = isNext ? `rgba(255, 110, 220, ${0.32 * pulse})` : `rgba(175, 90, 255, ${0.18 * pulse})`;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, isNext ? 22 : 16, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = isNext ? '#ff9de8' : '#b26bff';
+      ctx.lineWidth = isNext ? 2.2 : 1.4;
+      ctx.stroke();
+    }
+
+    ctx.translate(b.x, b.y);
+    // Outer majestic energy halo
+    const aura = ctx.createRadialGradient(0, 0, b.r * 0.35, 0, 0, b.r * 2.3);
+    aura.addColorStop(0, b.hitFlash > 0 ? '#ffffff' : 'rgba(255, 110, 60, 0.72)');
+    aura.addColorStop(0.5, 'rgba(170, 50, 220, 0.34)');
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, b.r * 2.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Orbiting elemental armor shards
+    for (let i = 0; i < 6; i++) {
+      const a = t * 1.4 + (i * Math.PI * 2) / 6;
+      const ox = Math.cos(a) * (b.r + 14);
+      const oy = Math.sin(a) * (b.r + 10);
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.rotate(a + Math.PI / 4);
+      ctx.fillStyle = i % 2 === 0 ? '#ff6f3c' : '#4cc8ff';
+      ctx.fillRect(-5, -5, 10, 10);
+      ctx.strokeStyle = '#1f120c';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(-5, -5, 10, 10);
+      ctx.restore();
+    }
+
+    // Main faceted obsidian-crown boss crystal
+    const g = ctx.createRadialGradient(-8, -10, 4, 0, 0, b.r);
+    if (b.hitFlash > 0) {
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(1, '#ffcf70');
+    } else {
+      g.addColorStop(0, '#ffe09e');
+      g.addColorStop(0.35, '#ff4d2e');
+      g.addColorStop(0.75, '#7a1a52');
+      g.addColorStop(1, '#2a0c24');
+    }
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4 + Math.PI / 8;
+      const rad = i % 2 === 0 ? b.r + 4 : b.r - 4;
+      const px = Math.cos(a) * rad;
+      const py = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#ffd27a';
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+
+    // Fierce glowing boss eyes
+    ctx.fillStyle = '#1c0c14';
+    ctx.fillRect(-16, -6, 12, 8);
+    ctx.fillRect(4, -6, 12, 8);
+    ctx.fillStyle = '#fff5b8';
+    ctx.fillRect(-12, -4, 6, 4);
+    ctx.fillRect(6, -4, 6, 4);
+    ctx.restore();
+  }
+
+  drawBossBar(ctx, b) {
+    const bw = 380;
+    const bh = 16;
+    const x = (WIDTH - bw) / 2;
+    const y = 14;
+    const frac = Math.max(0, Math.min(1, b.hp / Math.max(1, b.maxHp)));
+    ctx.save();
+    ctx.fillStyle = 'rgba(18, 12, 16, 0.86)';
+    this.roundRect(ctx, x - 6, y - 6, bw + 12, bh + 28, 9);
+    ctx.fill();
+    ctx.strokeStyle = '#e7c478';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffe5a3';
+    ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`☠ ${b.name.toUpperCase()}  (${b.hp}/${b.maxHp})`, WIDTH / 2, y + 6);
+
+    const barY = y + 12;
+    ctx.fillStyle = '#2d1620';
+    this.roundRect(ctx, x, barY, bw, bh - 4, 5);
+    ctx.fill();
+    const grad = ctx.createLinearGradient(x, 0, x + bw, 0);
+    grad.addColorStop(0, '#ff3b30');
+    grad.addColorStop(0.55, '#ff9524');
+    grad.addColorStop(1, '#ffd95e');
+    ctx.fillStyle = grad;
+    if (frac > 0) {
+      this.roundRect(ctx, x, barY, bw * frac, bh - 4, 5);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawOffscreenIndicators(ctx, state, camX, camY = 0) {
     ctx.save();
     ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
     ctx.textBaseline = 'middle';
@@ -343,22 +604,26 @@ export class TempleRenderer {
       const p = state.players[el];
       if (!p || p.dead) continue;
       const sx = p.x + p.w / 2 - camX;
-      if (sx >= 14 && sx <= WIDTH - 14) continue;
-      const left = sx < 14;
-      const iy = Math.max(28, Math.min(HEIGHT - 28, p.y + p.h / 2));
+      const sy = p.y + p.h / 2 - camY;
+      const offL = sx < 14;
+      const offR = sx > WIDTH - 14;
+      const offU = sy < 14;
+      const offD = sy > HEIGHT - 14;
+      if (!offL && !offR && !offU && !offD) continue;
       const meta = ELEMENT_META[el];
-      const bx = left ? 10 : WIDTH - 10;
-      const label = left ? `◀ ${meta.name}` : `${meta.name} ▶`;
+      const label = offL ? `◀ ${meta.name}` : offR ? `${meta.name} ▶` : offU ? `▲ ${meta.name}` : `▼ ${meta.name}`;
       const tw = ctx.measureText(label).width + 14;
+      const ix = Math.max(10 + tw / 2, Math.min(WIDTH - 10 - tw / 2, sx));
+      const iy = Math.max(24, Math.min(HEIGHT - 24, sy));
       ctx.fillStyle = 'rgba(20, 16, 10, 0.85)';
       ctx.strokeStyle = meta.color;
       ctx.lineWidth = 1.8;
-      this.roundRect(ctx, left ? bx : bx - tw, iy - 12, tw, 24, 7);
+      this.roundRect(ctx, ix - tw / 2, iy - 12, tw, 24, 7);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = meta.light;
-      ctx.textAlign = left ? 'left' : 'right';
-      ctx.fillText(label, left ? bx + 7 : bx - 7, iy);
+      ctx.textAlign = 'center';
+      ctx.fillText(label, ix, iy);
     }
     ctx.restore();
   }

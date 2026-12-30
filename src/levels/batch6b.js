@@ -66,7 +66,7 @@ export const BATCH_6B = [
     hints: [
       { col: 11, row: 10, text: 'Боулинг валунами', sub: 'Кати шар в трамплин — оглушит жука и зажмёт плиту' },
       { col: 16, row: 5,  text: 'Тяжёлый шар — для Земли', sub: 'Подтолкни его (S) через голема к тяжёлой плите' },
-      { col: 3,  row: 10, text: 'Колонны Земли', sub: 'Встань на плиту подъёма и жми S' },
+      { col: 4.8, row: 10, text: 'Колонны Земли', sub: 'Встань на плиту подъёма и жми S' },
       { col: 14, row: 1,  text: 'Хрупкий мост', sub: 'Не задерживайся на осыпающемся камне!' },
     ],
     boxes: [
@@ -90,7 +90,7 @@ export const BATCH_6B = [
     enemies: [
       { type: 'beetle', col: 14, row: 12, minCol: 11, maxCol: 15, dir: -1, speed: 62 },
       { type: 'golem',  col: 15, row: 7,  minCol: 13, maxCol: 17, dir: 1,  speed: 42 },
-      { type: 'beetle', col: 16, row: 3,  minCol: 13, maxCol: 18, dir: -1, speed: 68 },
+      { type: 'beetle', col: 16, row: 3,  minCol: 16, maxCol: 18, dir: -1, speed: 68 },
     ],
     plates: [
       { col: 22, row: 12, group: 'amber',   heavy: false },
@@ -301,7 +301,7 @@ export const BATCH_6B = [
       { col: 6,  row: 10, text: 'Огонь и Земля — слева', sub: 'Твои печати открывают двери соседям!' },
       { col: 21, row: 10, text: 'Вода и Воздух — справа', sub: 'Нижний портал соединяет оба крыла' },
       { col: 10, row: 5,  text: 'Обмен валунами', sub: 'Кати шар в розовый портал — на плиту другого крыла!' },
-      { col: 14, row: 2,  text: 'Флюгер на вершине', sub: 'Воздух открывает шестую печать' },
+      { col: 14, row: 1.0, text: 'Флюгер на вершине', sub: 'Воздух открывает шестую печать' },
     ],
     portals: [
       { col: 12, row: 12, pair: 'a', color: 'cyan' },
@@ -332,8 +332,8 @@ export const BATCH_6B = [
       { type: 'golem',  col: 21, row: 7,  minCol: 18, maxCol: 22, dir: -1, speed: 42 },
       { type: 'bat',    col: 7,  row: 5,  minCol: 4,  maxCol: 10, dir: 1,  speed: 75 },
       { type: 'bat',    col: 20, row: 5,  minCol: 17, maxCol: 23, dir: -1, speed: 75 },
-      { type: 'totem',  col: 12, row: 7,  fireDir: 'left',  fireRate: 2.6, initialDelay: 2.5 },
-      { type: 'totem',  col: 15, row: 7,  fireDir: 'right', fireRate: 2.6, initialDelay: 2.7 },
+      { type: 'totem',  col: 12, row: 7,  fireDir: 'up', fireRate: 2.6, initialDelay: 2.5 },
+      { type: 'totem',  col: 15, row: 7,  fireDir: 'up', fireRate: 2.6, initialDelay: 2.7 },
     ],
     braziers: [
       { col: 11, row: 12, group: 'coral' },
@@ -462,7 +462,7 @@ export const BATCH_6B = [
     enemies: [
       { type: 'bat',   col: 12, row: 5,  minCol: 8,  maxCol: 17, dir: 1,  speed: 78 },
       { type: 'bat',   col: 19, row: 10, minCol: 19, maxCol: 19, vertical: true, minRow: 6, maxRow: 11, dir: -1, speed: 70 },
-      { type: 'totem', col: 1,  row: 7,  fireDir: 'right', fireRate: 2.6, initialDelay: 2.5 },
+      { type: 'totem', col: 1,  row: 7,  fireDir: 'up', fireRate: 2.6, initialDelay: 2.5 },
       { type: 'totem', col: 26, row: 7,  fireDir: 'left',  fireRate: 2.6, initialDelay: 2.8 },
       { type: 'totem', col: 21, row: 7,  fireDir: 'left',  fireRate: 2.5, initialDelay: 3.0 },
     ],
@@ -555,7 +555,7 @@ export const BATCH_6B = [
       { col: 14, row: 10, text: 'Трон Стихий', sub: 'Все четыре пула, все четыре врага, шесть печатей!' },
       { col: 7,  row: 5,  text: 'Тяжёлая стезя', sub: 'Сбей голема тяжёлым шаром и встань на плиту' },
       { col: 19, row: 5,  text: 'Обратный рычаг', sub: 'Включив фиолетовую печать, ты закроешь обход справа!' },
-      { col: 14, row: 2,  text: 'Вы покроете Храм славой!', sub: 'Все 35 испытаний — ваше наследие!' },
+      { col: 14, row: 1.0, text: 'Вы покроете Храм славой!', sub: 'Все 35 испытаний — ваше наследие!' },
     ],
     portals: [
       { col: 2,  row: 12, pair: 'a', color: 'cyan' },
@@ -592,7 +592,7 @@ export const BATCH_6B = [
     ],
     enemies: [
       { type: 'beetle', col: 3,  row: 12, minCol: 3,  maxCol: 4,  dir: 1,  speed: 60 },
-      { type: 'golem',  col: 7,  row: 7,  minCol: 5,  maxCol: 9,  dir: 1,  speed: 42 },
+      { type: 'golem',  col: 7,  row: 7,  minCol: 7,  maxCol: 9,  dir: 1,  speed: 42 },
       { type: 'bat',    col: 12, row: 5,  minCol: 7,  maxCol: 19, dir: 1,  speed: 78 },
       { type: 'totem',  col: 16, row: 7,  fireDir: 'right', fireRate: 2.5, initialDelay: 2.5 },
       { type: 'totem',  col: 1,  row: 3,  fireDir: 'right', fireRate: 2.8, initialDelay: 3.0 },

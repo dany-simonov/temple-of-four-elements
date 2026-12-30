@@ -1,6 +1,6 @@
-import { COLS, ROWS, DT, ELEMENT_META, TILE, ABILITY_REACH, ENEMY_TYPES, BUMPER_COLORS, PHASE_COLORS } from '../src/constants.js?v=18';
-import { createGameState, stepGame } from '../src/engine.js?v=18';
-import { LEVELS } from '../src/levels/index.js?v=18';
+import { COLS, ROWS, DT, ELEMENT_META, TILE, ABILITY_REACH, ENEMY_TYPES, BUMPER_COLORS, PHASE_COLORS } from '../src/constants.js?v=19';
+import { createGameState, stepGame } from '../src/engine.js?v=19';
+import { LEVELS } from '../src/levels/index.js?v=19';
 
 const VALID_CHARS = new Set(['#', '.', 'L', 'W', 'M', 'A']);
 
@@ -488,17 +488,18 @@ function verifyLevel(level) {
   const errors = [];
   const warnings = [];
 
-  // 1. Grid shape & chars (supports wide scrolling levels with cols >= 28!)
-  if (!Array.isArray(level.grid) || level.grid.length !== ROWS) {
-    errors.push(`grid must have ${ROWS} rows (got ${level.grid?.length})`);
+  // 1. Grid shape & chars (supports wide cols >= 28 AND tall rows >= 16!)
+  if (!Array.isArray(level.grid) || level.grid.length < ROWS) {
+    errors.push(`grid must have >= ${ROWS} rows (got ${level.grid?.length})`);
     return { errors, warnings };
   }
+  const rows = level.grid.length;
   const cols = level.grid[0]?.length || COLS;
   if (cols < COLS) {
     errors.push(`grid width must be >= ${COLS} (got ${cols})`);
     return { errors, warnings };
   }
-  for (let r = 0; r < ROWS; r++) {
+  for (let r = 0; r < rows; r++) {
     const row = level.grid[r];
     if (typeof row !== 'string' || row.length !== cols) {
       errors.push(`row ${r} must have length ${cols} (got ${row?.length})`);
@@ -506,7 +507,7 @@ function verifyLevel(level) {
     }
     for (let c = 0; c < cols; c++) {
       if (!VALID_CHARS.has(row[c])) errors.push(`invalid char '${row[c]}' at (${c},${r})`);
-      if ((r === 0 || r === ROWS - 1 || c === 0 || c === cols - 1) && row[c] !== '#') {
+      if ((r === 0 || r === rows - 1 || c === 0 || c === cols - 1) && row[c] !== '#') {
         errors.push(`border not solid at (${c},${r})`);
       }
     }
@@ -548,6 +549,7 @@ function verifyLevel(level) {
   for (const b of level.basins || []) activators.add(b.group);
   for (const ws of level.windSwitches || []) activators.add(ws.group);
   for (const ky of level.keys || []) activators.add(ky.group);
+  if (level.boss?.group) activators.add(level.boss.group);
 
   for (const g of level.gates || []) {
     if (!activators.has(g.group)) errors.push(`gate group '${g.group}' has no activator`);
@@ -603,7 +605,7 @@ function verifyLevel(level) {
   }
   for (const cp of level.crumblePlatforms || []) {
     const w = cp.w ?? 2;
-    if (cp.row < 1 || cp.row >= ROWS - 1 || cp.col < 1 || cp.col + w > cols - 1) {
+    if (cp.row < 1 || cp.row >= rows - 1 || cp.col < 1 || cp.col + w > cols - 1) {
       errors.push(`crumblePlatform out of bounds at (${cp.col},${cp.row}) w=${w}`);
     }
   }
@@ -712,6 +714,19 @@ function verifyLevel(level) {
     }
   }
 
+  if (level.boss) {
+    if (level.grid[level.boss.row]?.[level.boss.col] === '#') {
+      errors.push(`boss inside stone at (${level.boss.col},${level.boss.row})`);
+    }
+    for (const sp of level.boss.spawners || []) {
+      if (!ENEMY_TYPES[sp.type]) errors.push(`invalid boss spawner type '${sp.type}'`);
+      if (level.grid[sp.row]?.[sp.col] === '#') errors.push(`boss spawner inside stone at (${sp.col},${sp.row})`);
+      if (sp.type !== 'bat' && level.grid[sp.row + 1]?.[sp.col] !== '#') {
+        warnings.push(`boss spawner '${sp.type}' at (${sp.col},${sp.row}) not grounded`);
+      }
+    }
+  }
+
   // 6. Idle physics stability check (120 frames, no input)
   try {
     const st = createGameState(level);
@@ -801,6 +816,10 @@ function verifyLevel(level) {
           break;
         }
       }
+    }
+    if (level.boss?.group && !unlocked.groups.has(level.boss.group)) {
+      unlocked.groups.add(level.boss.group);
+      changed = true;
     }
     for (const eb of level.earthBlocks || []) {
       if (eb.group) continue;

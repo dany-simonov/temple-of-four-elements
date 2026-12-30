@@ -253,9 +253,9 @@ export const BATCH_9 = [
     ],
     crumblePlatforms: [
       { col: 40, row: 13, w: 2, delay: 0.55, respawn: 2.8 },
-      { col: 31, row: 13, w: 2, delay: 0.55, respawn: 2.8 },
-      { col: 23, row: 13, w: 2, delay: 0.55, respawn: 2.8 },
-      { col: 15, row: 13, w: 2, delay: 0.55, respawn: 2.8 },
+      { col: 33, row: 13, w: 2, delay: 0.55, respawn: 2.8 },
+      { col: 25, row: 13, w: 2, delay: 0.55, respawn: 2.8 },
+      { col: 17, row: 13, w: 2, delay: 0.55, respawn: 2.8 },
       { col: 8,  row: 13, w: 2, delay: 0.55, respawn: 2.8 },
     ],
     phaseBlocks: [
@@ -391,7 +391,7 @@ export const BATCH_9 = [
     ],
     hints: [
       { col: 11, row: 9, text: 'Звёздный Экспресс', sub: 'Тайник СЛЕВА • Небесная трасса СПРАВА!' },
-      { col: 4,  row: 9, text: 'Секретный Сейф', sub: 'Огонь топит лёд, Земля берёт второй ключ' },
+      { col: 5,  row: 9, text: 'Секретный Сейф', sub: 'Огонь топит лёд, Земля берёт второй ключ' },
       { col: 23, row: 9, text: 'Разгон 0.35G', sub: 'Ленты, бамперы и фазы несут через бездну' },
       { col: 35, row: 5, text: 'Крылья Ветра', sub: 'Флюгер Воздуха и чаша Воды у вершины' },
       { col: 31, row: 1, text: 'Финиш на Востоке', sub: 'Все 4 печати открывают Звёздный экспресс' },

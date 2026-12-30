@@ -286,6 +286,22 @@ export class TempleAudio {
           this.playTone(135, 58, 0.22, 'triangle', 0.11);
           this.playNoise(0.18, 280, 0.09, 'lowpass');
           break;
+        case 'bossSpawn':
+          this.playTone(180, 95, 0.2, 'sawtooth', 0.045);
+          this.playTone(90, 140, 0.16, 'triangle', 0.04, 0.05);
+          break;
+        case 'bossHit':
+          this.playTone(220, 72, 0.28, 'sawtooth', 0.09);
+          this.playTone(440, 220, 0.18, 'triangle', 0.06, 0.04);
+          this.playNoise(0.22, 460, 0.09, 'bandpass');
+          break;
+        case 'bossDie':
+          this.playTone(220, 55, 0.65, 'sawtooth', 0.11);
+          this.playNoise(0.6, 520, 0.12, 'lowpass');
+          [392, 523, 659, 784].forEach((n, i) => {
+            this.playTone(n, n, 0.35, 'triangle', 0.075, 0.15 + i * 0.08);
+          });
+          break;
         case 'enemyStun':
           this.playTone(ev.element === 'earth' ? 140 : 480, ev.element === 'earth' ? 60 : 290, 0.2, 'triangle', 0.08);
           this.playTone(620, 740, 0.12, 'sine', 0.045, 0.08);

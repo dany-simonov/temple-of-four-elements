@@ -18,7 +18,7 @@ import {
   BUMPER_COLORS,
   ABILITY_REACH,
   STUN_DURATION,
-} from './constants.js?v=18';
+} from './constants.js?v=19';
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -487,12 +487,39 @@ export function createGameState(level) {
 
   const activeP1Init = p1Pool[0] || null;
   const activeP2Init = p2Pool[0] || null;
+  const initActives = [activeP1Init, activeP2Init].map((el) => players[el]).filter(Boolean);
   let camXInit = 0;
+  let camYInit = 0;
   if (worldW > WIDTH) {
-    const xs = [activeP1Init, activeP2Init].map((el) => players[el]).filter(Boolean).map((pl) => pl.x + pl.w / 2);
-    const avgX = xs.length > 0 ? xs.reduce((a, b) => a + b, 0) / xs.length : worldW / 2;
+    const avgX = initActives.length > 0 ? initActives.reduce((a, pl) => a + pl.x + pl.w / 2, 0) / initActives.length : worldW / 2;
     camXInit = clamp(avgX - WIDTH / 2, 0, worldW - WIDTH);
   }
+  if (worldH > HEIGHT) {
+    const avgY = initActives.length > 0 ? initActives.reduce((a, pl) => a + pl.y + pl.h / 2, 0) / initActives.length : worldH - HEIGHT / 2;
+    camYInit = clamp(avgY - HEIGHT / 2, 0, worldH - HEIGHT);
+  }
+
+  const boss = level.boss ? {
+    name: level.boss.name || 'Страж Храма',
+    col: level.boss.col,
+    row: level.boss.row,
+    x: level.boss.col * TILE + TILE / 2,
+    y: level.boss.row * TILE + TILE / 2,
+    baseY: level.boss.row * TILE + TILE / 2,
+    r: level.boss.r ?? 34,
+    hp: level.boss.hp ?? 10,
+    maxHp: level.boss.hp ?? 10,
+    group: level.boss.group || 'coral',
+    maxAlive: level.boss.maxAlive ?? 5,
+    spawnInterval: level.boss.spawnInterval ?? 3.6,
+    spawnTimer: level.boss.initialDelay ?? 3.4,
+    spawnerIdx: 0,
+    spawners: level.boss.spawners || [],
+    alive: true,
+    hitInvuln: 0,
+    hitFlash: 0,
+    phase: 0,
+  } : null;
 
   return {
     level,
@@ -502,6 +529,8 @@ export function createGameState(level) {
     worldW,
     worldH,
     camX: camXInit,
+    camY: camYInit,
+    boss,
     elements,
     players,
     activeP1: p1Pool[0] || null,
@@ -867,6 +896,81 @@ function killEnemy(state, en, element) {
   spawnRingParticle(state, cx, cy, element === 'fire' ? '#ffe070' : '#c8f6ff', 0, 0, 40, 0.32);
   spawnFloatingText(state, cx, en.y - 6, 'ПОВЕРЖЕН!', element === 'fire' ? '#ffd166' : '#9beeff', 0.85);
   state.events.push({ type: 'enemyKill', element, enemyType: en.type });
+
+  // Every defeated mob damages the arena boss!
+  if (state.boss && state.boss.alive) {
+    damageBoss(state, 1, element, cx, cy);
+  }
+}
+
+function damageBoss(state, amount, element, fromX = null, fromY = null) {
+  const b = state.boss;
+  if (!b || !b.alive) return;
+  b.hp = Math.max(0, b.hp - amount);
+  b.hitFlash = 0.38;
+  state.shake = Math.max(state.shake, 0.28);
+  if (fromX !== null && fromY !== null) {
+    spawnRingParticle(state, fromX, fromY, '#ffcf66', (b.x - fromX) * 2.2, (b.y - fromY) * 2.2, 24, 0.36);
+  }
+  spawnBurst(state, b.x, b.y, element === 'fire' ? '#ff8b33' : '#55d8ff', 14, 150, 0.48, 0.1);
+  if (b.hp <= 0) {
+    b.alive = false;
+    spawnBurst(state, b.x, b.y, '#ffe878', 36, 220, 0.85, 0.15);
+    spawnRingParticle(state, b.x, b.y, '#ffd24d', 0, 0, 95, 0.55);
+    spawnFloatingText(state, b.x, b.y - 36, 'БОСС ПОВЕРЖЕН!', '#ffe878', 1.6);
+    for (const en of state.enemies) {
+      if (en.alive) {
+        en.alive = false;
+        spawnBurst(state, en.x + en.w / 2, en.y + en.h / 2, '#ffcf70', 10, 100, 0.45, 0.2);
+      }
+    }
+    state.projectiles.length = 0;
+    state.events.push({ type: 'bossDie' });
+  } else {
+    spawnFloatingText(state, b.x, b.y - 38, `-${amount}`, '#ffe070', 0.85);
+    state.events.push({ type: 'bossHit', element });
+  }
+}
+
+function makeEnemyRuntime(en, idx, cols) {
+  const meta = ENEMY_TYPES[en.type] || ENEMY_TYPES.beetle;
+  const x = en.col * TILE + (TILE - meta.w) / 2;
+  const y = en.type === 'bat'
+    ? en.row * TILE + (TILE - meta.h) / 2
+    : (en.row + 1) * TILE - meta.h;
+  const minCol = en.minCol ?? Math.max(1, en.col - 3);
+  const maxCol = en.maxCol ?? Math.min(cols - 2, en.col + 3);
+  const minRow = en.minRow ?? en.row;
+  const maxRow = en.maxRow ?? en.row;
+  return {
+    id: idx,
+    type: en.type || 'beetle',
+    x,
+    y,
+    baseY: y,
+    w: meta.w,
+    h: meta.h,
+    vx: en.type === 'totem' || en.vertical ? 0 : (en.dir ?? 1) * (en.speed ?? meta.speed),
+    vy: en.type === 'bat' && en.vertical ? (en.dir ?? 1) * (en.speed ?? meta.speed) : 0,
+    speed: en.speed ?? meta.speed,
+    facing: en.dir ?? (en.fireDir === 'right' ? 1 : -1),
+    minX: minCol * TILE + 2,
+    maxX: (maxCol + 1) * TILE - meta.w - 2,
+    minY: minRow * TILE + 2,
+    maxY: (maxRow + 1) * TILE - meta.h - 2,
+    vertical: Boolean(en.vertical),
+    fireDir: en.fireDir || 'left',
+    fireRate: en.fireRate ?? 2.4,
+    fireTimer: en.initialDelay ?? 1.2,
+    alive: true,
+    hp: meta.hp ?? 1,
+    maxHp: meta.hp ?? 1,
+    hitInvuln: 0,
+    stunTimer: 0,
+    boulderHitCooldown: 0,
+    hitFlash: 0,
+    animTime: idx * 0.7,
+  };
 }
 
 function stunEnemy(state, en, element, duration, knockVx = 0) {
@@ -945,6 +1049,11 @@ function triggerAbility(state, p) {
       }
     }
     clearProjectilesNear(state, cx, cy, reach, '#ffaa44');
+    // Direct Fire hit on boss!
+    if (state.boss && state.boss.alive && state.boss.hitInvuln <= 0 && Math.hypot(state.boss.x - cx, state.boss.y - cy) <= reach + state.boss.r) {
+      state.boss.hitInvuln = 0.7;
+      damageBoss(state, 2, 'fire', cx, cy);
+    }
   } else if (el === 'water') {
     spawnBurst(state, cx + p.facing * 18, cy, '#6dd5ff', 14, 130, 0.42, 0.35);
     spawnRingParticle(state, cx + p.facing * 12, cy, '#9beeff', p.facing * 60, 0, 38, 0.3);
@@ -982,6 +1091,11 @@ function triggerAbility(state, p) {
       }
     }
     clearProjectilesNear(state, cx, cy, reach + 12, '#8ce6ff');
+    // Direct Water hit on boss!
+    if (state.boss && state.boss.alive && state.boss.hitInvuln <= 0 && Math.hypot(state.boss.x - cx, state.boss.y - cy) <= reach + state.boss.r + 8) {
+      state.boss.hitInvuln = 0.7;
+      damageBoss(state, 2, 'water', cx, cy);
+    }
   } else if (el === 'earth') {
     state.shake = Math.max(state.shake, 0.22);
     spawnBurst(state, cx, p.y + p.h, '#c98842', 16, 140, 0.45, 0.8);
@@ -1263,6 +1377,9 @@ export function stepGame(state, input, dt) {
   }
   for (const ky of state.keys) {
     markGroup(ky.group, ky.collected);
+  }
+  if (state.boss) {
+    markGroup(state.boss.group, !state.boss.alive);
   }
   state.groups = groups;
 
@@ -1869,13 +1986,24 @@ export function stepGame(state, input, dt) {
       if (en.x <= en.minX) { en.x = en.minX; flip = true; }
       else if (en.x >= en.maxX) { en.x = en.maxX; flip = true; }
 
-      // Turn at walls or ledges
+      // Turn at walls, elemental barriers, or ledges
       const aheadX = en.vx > 0 ? en.x + en.w + 2 : en.x - 2;
       const aheadCol = Math.floor(aheadX / TILE);
       const midRow = Math.floor((en.y + en.h * 0.5) / TILE);
       const floorRow = Math.floor((en.y + en.h + 4) / TILE);
       if (isTileSolid(state.grid, aheadCol, midRow)) flip = true;
       else if (floorRow < state.rows && !isTileSolid(state.grid, aheadCol, floorRow)) flip = true;
+      if (!flip) {
+        const probe = { x: aheadX - 1, y: en.y + 4, w: 2, h: en.h - 8 };
+        for (const ib of state.iceBlocks) {
+          if (!ib.melted && rectsOverlap(probe, ib)) { flip = true; break; }
+        }
+        if (!flip) {
+          for (const fw of state.fireWalls) {
+            if (!fw.extinguished && rectsOverlap(probe, fw)) { flip = true; break; }
+          }
+        }
+      }
 
       if (flip) {
         en.vx = -en.vx;
@@ -1937,18 +2065,50 @@ export function stepGame(state, input, dt) {
     }
   }
 
-  // 7c. Smooth horizontal camera follow for wide scrolling levels
-  if (state.worldW > WIDTH) {
-    const actives = [state.activeP1, state.activeP2]
-      .map((el) => state.players[el])
-      .filter((pl) => pl && !pl.dead);
-    if (actives.length > 0) {
-      const avgX = actives.reduce((acc, pl) => acc + pl.x + pl.w / 2, 0) / actives.length;
-      const targetCam = clamp(avgX - WIDTH / 2, 0, state.worldW - WIDTH);
-      state.camX += (targetCam - state.camX) * Math.min(1, dt * 6.5);
+  // 7b2. Update boss core & mob wave spawners!
+  if (state.boss && state.boss.alive) {
+    const b = state.boss;
+    b.phase += dt;
+    b.hitInvuln = Math.max(0, b.hitInvuln - dt);
+    b.hitFlash = Math.max(0, b.hitFlash - dt);
+    b.y = b.baseY + Math.sin(b.phase * 2.1) * 10;
+
+    if (b.spawners.length > 0) {
+      b.spawnTimer -= dt;
+      if (b.spawnTimer <= 0) {
+        const aliveCount = state.enemies.filter((e) => e.alive).length;
+        if (aliveCount < b.maxAlive) {
+          const sp = b.spawners[b.spawnerIdx % b.spawners.length];
+          b.spawnerIdx += 1;
+          const nextId = state.enemies.length + 1;
+          const spawned = makeEnemyRuntime(sp, nextId, state.cols);
+          state.enemies.push(spawned);
+          spawnBurst(state, spawned.x + spawned.w / 2, spawned.y + spawned.h / 2, '#d888ff', 14, 110, 0.45, 0.1);
+          spawnRingParticle(state, spawned.x + spawned.w / 2, spawned.y + spawned.h / 2, '#ffe078', 0, 0, 34, 0.3);
+          state.events.push({ type: 'bossSpawn', enemyType: sp.type });
+        }
+        b.spawnTimer = b.spawnInterval;
+      }
     }
+  }
+
+  // 7c. Smooth horizontal & vertical camera follow for wide / tall scrolling levels
+  const actives = [state.activeP1, state.activeP2]
+    .map((el) => state.players[el])
+    .filter((pl) => pl && !pl.dead);
+  if (state.worldW > WIDTH && actives.length > 0) {
+    const avgX = actives.reduce((acc, pl) => acc + pl.x + pl.w / 2, 0) / actives.length;
+    const targetCamX = clamp(avgX - WIDTH / 2, 0, state.worldW - WIDTH);
+    state.camX += (targetCamX - state.camX) * Math.min(1, dt * 6.5);
   } else {
     state.camX = 0;
+  }
+  if (state.worldH > HEIGHT && actives.length > 0) {
+    const avgY = actives.reduce((acc, pl) => acc + pl.y + pl.h / 2, 0) / actives.length;
+    const targetCamY = clamp(avgY - HEIGHT / 2, 0, state.worldH - HEIGHT);
+    state.camY += (targetCamY - state.camY) * Math.min(1, dt * 6.5);
+  } else {
+    state.camY = 0;
   }
 
   // 8. Check doors & victory
