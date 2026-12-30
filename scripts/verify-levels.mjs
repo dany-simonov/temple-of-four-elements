@@ -1,6 +1,6 @@
-import { COLS, ROWS, DT, ELEMENT_META, TILE, ABILITY_REACH, ENEMY_TYPES } from '../src/constants.js?v=13';
-import { createGameState, stepGame } from '../src/engine.js?v=13';
-import { LEVELS } from '../src/levels/index.js?v=13';
+import { COLS, ROWS, DT, ELEMENT_META, TILE, ABILITY_REACH, ENEMY_TYPES } from '../src/constants.js?v=14';
+import { createGameState, stepGame } from '../src/engine.js?v=14';
+import { LEVELS } from '../src/levels/index.js?v=14';
 
 const VALID_CHARS = new Set(['#', '.', 'L', 'W', 'M', 'A']);
 

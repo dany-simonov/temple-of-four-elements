@@ -119,6 +119,8 @@ export const ENEMY_TYPES = {
 export const PORTAL_COLORS = {
   cyan:   { main: '#2ad4ff', light: '#d6f7ff', dark: '#0e5b73' },
   pink:   { main: '#ff5ca8', light: '#ffd4ea', dark: '#731842' },
+  purple: { main: '#b266ff', light: '#ebd4ff', dark: '#461a73' },
+  violet: { main: '#b266ff', light: '#ebd4ff', dark: '#461a73' },
   gold:   { main: '#ffcc33', light: '#fff2b8', dark: '#75530c' },
   lime:   { main: '#6bf04c', light: '#ddffd4', dark: '#226614' },
 };
