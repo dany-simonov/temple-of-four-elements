@@ -282,6 +282,10 @@ export class TempleAudio {
           this.playTone(580, 880, 0.14, 'triangle', 0.05, 0.05);
           this.playNoise(0.18, ev.element === 'fire' ? 750 : 1500, 0.07, 'bandpass');
           break;
+        case 'golemHit':
+          this.playTone(135, 58, 0.22, 'triangle', 0.11);
+          this.playNoise(0.18, 280, 0.09, 'lowpass');
+          break;
         case 'enemyStun':
           this.playTone(ev.element === 'earth' ? 140 : 480, ev.element === 'earth' ? 60 : 290, 0.2, 'triangle', 0.08);
           this.playTone(620, 740, 0.12, 'sine', 0.045, 0.08);

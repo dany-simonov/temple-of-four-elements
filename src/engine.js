@@ -18,7 +18,7 @@ import {
   BUMPER_COLORS,
   ABILITY_REACH,
   STUN_DURATION,
-} from './constants.js?v=17';
+} from './constants.js?v=18';
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -38,6 +38,10 @@ function cellToPoolType(ch) {
 
 export function createGameState(level) {
   const grid = level.grid.map((row) => row.split(''));
+  const rows = grid.length;
+  const cols = grid[0]?.length || COLS;
+  const worldW = cols * TILE;
+  const worldH = rows * TILE;
   const elements = level.elements || ['fire', 'water'];
 
   const players = {};
@@ -444,7 +448,7 @@ export function createGameState(level) {
       ? en.row * TILE + (TILE - meta.h) / 2
       : (en.row + 1) * TILE - meta.h;
     const minCol = en.minCol ?? Math.max(1, en.col - 3);
-    const maxCol = en.maxCol ?? Math.min(COLS - 2, en.col + 3);
+    const maxCol = en.maxCol ?? Math.min(cols - 2, en.col + 3);
     const minRow = en.minRow ?? en.row;
     const maxRow = en.maxRow ?? en.row;
     return {
@@ -468,6 +472,9 @@ export function createGameState(level) {
       fireRate: en.fireRate ?? 2.4,
       fireTimer: en.initialDelay ?? 1.2,
       alive: true,
+      hp: meta.hp ?? 1,
+      maxHp: meta.hp ?? 1,
+      hitInvuln: 0,
       stunTimer: 0,
       boulderHitCooldown: 0,
       hitFlash: 0,
@@ -478,9 +485,23 @@ export function createGameState(level) {
   const torches = level.torches || [];
   const hints = level.hints || [];
 
+  const activeP1Init = p1Pool[0] || null;
+  const activeP2Init = p2Pool[0] || null;
+  let camXInit = 0;
+  if (worldW > WIDTH) {
+    const xs = [activeP1Init, activeP2Init].map((el) => players[el]).filter(Boolean).map((pl) => pl.x + pl.w / 2);
+    const avgX = xs.length > 0 ? xs.reduce((a, b) => a + b, 0) / xs.length : worldW / 2;
+    camXInit = clamp(avgX - WIDTH / 2, 0, worldW - WIDTH);
+  }
+
   return {
     level,
     grid,
+    cols,
+    rows,
+    worldW,
+    worldH,
+    camX: camXInit,
     elements,
     players,
     activeP1: p1Pool[0] || null,
@@ -663,7 +684,9 @@ function getSolidRects(state, ignoreEntity = null, ignorePlatform = null, forEnt
 }
 
 function isTileSolid(grid, col, row) {
-  if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return true;
+  const rows = grid.length;
+  const cols = grid[0]?.length || COLS;
+  if (col < 0 || col >= cols || row < 0 || row >= rows) return true;
   return grid[row][col] === '#';
 }
 
@@ -738,7 +761,7 @@ function resolveEntityX(state, ent, dx, isBox = false, pusherElement = null, ign
     ent.vx = ent.rolling ? -ent.vx * 0.2 : 0;
   }
 
-  ent.x = clamp(ent.x, 0, WIDTH - ent.w);
+  ent.x = clamp(ent.x, 0, state.worldW - ent.w);
 }
 
 function resolveEntityY(state, ent, dy, isBox = false, ignorePlatform = null, keepCarrier = false) {
@@ -803,7 +826,7 @@ function resolveEntityY(state, ent, dy, isBox = false, ignorePlatform = null, ke
   const cMin = Math.floor((ent.x + 1) / TILE);
   const cMax = Math.floor((ent.x + ent.w - 1) / TILE);
   const rTop = Math.floor(ent.y / TILE);
-  if (rTop >= 0 && rTop < ROWS) {
+  if (rTop >= 0 && rTop < state.rows) {
     for (let c = cMin; c <= cMax; c++) {
       if (isTileSolid(state.grid, c, rTop)) {
         ent.y = (rTop + 1) * TILE;
@@ -819,14 +842,26 @@ function resolveEntityY(state, ent, dy, isBox = false, ignorePlatform = null, ke
     }
   }
 
-  ent.y = clamp(ent.y, 0, HEIGHT - ent.h);
+  ent.y = clamp(ent.y, 0, state.worldH - ent.h);
 }
 
 function killEnemy(state, en, element) {
-  if (!en.alive) return;
-  en.alive = false;
+  if (!en.alive || en.hitInvuln > 0) return;
   const cx = en.x + en.w / 2;
   const cy = en.y + en.h / 2;
+  en.hp = (en.hp ?? 1) - 1;
+  if (en.hp > 0) {
+    en.hitInvuln = 0.52;
+    en.hitFlash = 0.36;
+    en.stunTimer = Math.max(en.stunTimer, 1.3);
+    state.shake = Math.max(state.shake, 0.22);
+    spawnBurst(state, cx, cy, '#d6c29e', 14, 130, 0.45, 0.55);
+    spawnRingParticle(state, cx, cy, '#ffb84d', 0, 0, 34, 0.28);
+    spawnFloatingText(state, cx, en.y - 10, `ТРЕЩИНА! (${en.maxHp - en.hp}/${en.maxHp})`, '#ffd266', 0.9);
+    state.events.push({ type: 'golemHit', element, enemyType: en.type });
+    return;
+  }
+  en.alive = false;
   const color = element === 'fire' ? '#ff7a2b' : '#4ad6ff';
   spawnBurst(state, cx, cy, color, 20, 150, 0.55, 0.25);
   spawnRingParticle(state, cx, cy, element === 'fire' ? '#ffe070' : '#c8f6ff', 0, 0, 40, 0.32);
@@ -1521,9 +1556,9 @@ export function stepGame(state, input, dt) {
     const minC = Math.floor((p.x + 4) / TILE);
     const maxC = Math.floor((p.x + p.w - 4) / TILE);
     const r = Math.floor(footY / TILE);
-    if (r >= 0 && r < ROWS) {
+    if (r >= 0 && r < state.rows) {
       for (let c = minC; c <= maxC; c++) {
-        if (c < 0 || c >= COLS) continue;
+        if (c < 0 || c >= state.cols) continue;
         const pool = cellToPoolType(state.grid[r][c]);
         if (!pool) continue;
         if (meta.safePool !== pool) {
@@ -1591,8 +1626,8 @@ export function stepGame(state, input, dt) {
         if (!dest) continue;
         const pcol = PORTAL_COLORS[pt.color] || PORTAL_COLORS.cyan;
         spawnBurst(state, p.x + p.w / 2, p.y + p.h / 2, pcol.light, 12, 110, 0.4, 0);
-        p.x = clamp(dest.x - p.w / 2, 0, WIDTH - p.w);
-        p.y = clamp(dest.y + 10 - p.h, 0, HEIGHT - p.h);
+        p.x = clamp(dest.x - p.w / 2, 0, state.worldW - p.w);
+        p.y = clamp(dest.y + 10 - p.h, 0, state.worldH - p.h);
         p.portalCooldown = 0.45;
         p.lastPortalExitId = dest.id;
         pt.flash = 1;
@@ -1748,8 +1783,8 @@ export function stepGame(state, input, dt) {
         if (!dest) continue;
         const pcol = PORTAL_COLORS[pt.color] || PORTAL_COLORS.cyan;
         spawnBurst(state, b.x + b.w / 2, b.y + b.h / 2, pcol.light, 10, 90, 0.38, 0);
-        b.x = clamp(dest.x - b.w / 2, 0, WIDTH - b.w);
-        b.y = clamp(dest.y + 10 - b.h, 0, HEIGHT - b.h);
+        b.x = clamp(dest.x - b.w / 2, 0, state.worldW - b.w);
+        b.y = clamp(dest.y + 10 - b.h, 0, state.worldH - b.h);
         b.portalCooldown = 0.5;
         b.lastPortalExitId = dest.id;
         pt.flash = 1;
@@ -1763,7 +1798,7 @@ export function stepGame(state, input, dt) {
     // Anti-softlock: respawn box/boulder if it falls into ANY hazard pool (A, L, W, M)
     const bc = Math.floor((b.x + b.w / 2) / TILE);
     const br = Math.floor((b.y + b.h - 4) / TILE);
-    const cellCh = br >= 0 && br < ROWS && bc >= 0 && bc < COLS ? state.grid[br][bc] : '.';
+    const cellCh = br >= 0 && br < state.rows && bc >= 0 && bc < state.cols ? state.grid[br][bc] : '.';
     if (cellCh === 'A' || cellCh === 'L' || cellCh === 'W' || cellCh === 'M') {
       const fx = cellCh === 'A' ? '#99ff55' : cellCh === 'L' ? '#ff7733' : cellCh === 'W' ? '#55ccff' : '#9c7853';
       spawnBurst(state, b.x + b.w / 2, b.y + b.h / 2, fx, 10, 90, 0.35, 0.2);
@@ -1791,6 +1826,7 @@ export function stepGame(state, input, dt) {
     if (!en.alive) continue;
     en.animTime += dt;
     en.hitFlash = Math.max(0, en.hitFlash - dt);
+    en.hitInvuln = Math.max(0, en.hitInvuln - dt);
     en.boulderHitCooldown = Math.max(0, en.boulderHitCooldown - dt);
 
     if (en.stunTimer > 0) {
@@ -1839,7 +1875,7 @@ export function stepGame(state, input, dt) {
       const midRow = Math.floor((en.y + en.h * 0.5) / TILE);
       const floorRow = Math.floor((en.y + en.h + 4) / TILE);
       if (isTileSolid(state.grid, aheadCol, midRow)) flip = true;
-      else if (floorRow < ROWS && !isTileSolid(state.grid, aheadCol, floorRow)) flip = true;
+      else if (floorRow < state.rows && !isTileSolid(state.grid, aheadCol, floorRow)) flip = true;
 
       if (flip) {
         en.vx = -en.vx;
@@ -1899,6 +1935,20 @@ export function stepGame(state, input, dt) {
       spawnBurst(state, pr.x, pr.y, '#ff7847', 6, 75, 0.25, 0.1);
       state.projectiles.splice(i, 1);
     }
+  }
+
+  // 7c. Smooth horizontal camera follow for wide scrolling levels
+  if (state.worldW > WIDTH) {
+    const actives = [state.activeP1, state.activeP2]
+      .map((el) => state.players[el])
+      .filter((pl) => pl && !pl.dead);
+    if (actives.length > 0) {
+      const avgX = actives.reduce((acc, pl) => acc + pl.x + pl.w / 2, 0) / actives.length;
+      const targetCam = clamp(avgX - WIDTH / 2, 0, state.worldW - WIDTH);
+      state.camX += (targetCam - state.camX) * Math.min(1, dt * 6.5);
+    }
+  } else {
+    state.camX = 0;
   }
 
   // 8. Check doors & victory

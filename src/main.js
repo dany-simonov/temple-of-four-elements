@@ -1,8 +1,8 @@
-import { DT, ELEMENT_META } from './constants.js?v=17';
-import { createGameState, stepGame, switchPlayerElement } from './engine.js?v=17';
-import { TempleRenderer } from './renderer.js?v=17';
-import { TempleAudio } from './audio.js?v=17';
-import { LEVELS } from './levels/index.js?v=17';
+import { DT, ELEMENT_META } from './constants.js?v=18';
+import { createGameState, stepGame, switchPlayerElement } from './engine.js?v=18';
+import { TempleRenderer } from './renderer.js?v=18';
+import { TempleAudio } from './audio.js?v=18';
+import { LEVELS } from './levels/index.js?v=18';
 
 const STORAGE_KEY = 'temple4_progress_v1';
 const SETTINGS_KEY = 'temple4_settings_v1';
@@ -709,7 +709,7 @@ document.getElementById('btn-unlock-all')?.addEventListener('click', () => {
   settings.unlockAll = !settings.unlockAll;
   saveJson(SETTINGS_KEY, settings);
   renderLevelsGrid();
-  showToast(settings.unlockAll ? 'Все 50 уровней открыты!' : 'Включено последовательное открытие');
+  showToast(settings.unlockAll ? 'Все 55 уровней открыты!' : 'Включено последовательное открытие');
 });
 
 document.getElementById('btn-menu').addEventListener('click', () => openLevelsMenu(true));

@@ -1,6 +1,6 @@
-import { COLS, ROWS, DT, ELEMENT_META, TILE, ABILITY_REACH, ENEMY_TYPES, BUMPER_COLORS, PHASE_COLORS } from '../src/constants.js?v=17';
-import { createGameState, stepGame } from '../src/engine.js?v=17';
-import { LEVELS } from '../src/levels/index.js?v=17';
+import { COLS, ROWS, DT, ELEMENT_META, TILE, ABILITY_REACH, ENEMY_TYPES, BUMPER_COLORS, PHASE_COLORS } from '../src/constants.js?v=18';
+import { createGameState, stepGame } from '../src/engine.js?v=18';
+import { LEVELS } from '../src/levels/index.js?v=18';
 
 const VALID_CHARS = new Set(['#', '.', 'L', 'W', 'M', 'A']);
 
@@ -14,8 +14,10 @@ function parseKey(k) {
 }
 
 function buildSolidMap(level, unlocked) {
-  const solid = Array.from({ length: ROWS }, (_, r) =>
-    Array.from({ length: COLS }, (_, c) => level.grid[r][c] === '#')
+  const rows = level.grid.length;
+  const cols = level.grid[0]?.length || COLS;
+  const solid = Array.from({ length: rows }, (_, r) =>
+    Array.from({ length: cols }, (_, c) => level.grid[r][c] === '#')
   );
 
   // Closed gates block movement
@@ -26,7 +28,7 @@ function buildSolidMap(level, unlocked) {
         for (let dc = 0; dc < (g.w ?? 1); dc++) {
           const r = g.row + dr;
           const c = g.col + dc;
-          if (r >= 0 && r < ROWS && c >= 0 && c < COLS) solid[r][c] = true;
+          if (r >= 0 && r < rows && c >= 0 && c < cols) solid[r][c] = true;
         }
       }
     }
@@ -40,7 +42,7 @@ function buildSolidMap(level, unlocked) {
         for (let dc = 0; dc < (ic.w ?? 1); dc++) {
           const r = ic.row + dr;
           const c = ic.col + dc;
-          if (r >= 0 && r < ROWS && c >= 0 && c < COLS) solid[r][c] = true;
+          if (r >= 0 && r < rows && c >= 0 && c < cols) solid[r][c] = true;
         }
       }
     }
@@ -59,7 +61,7 @@ function buildSolidMap(level, unlocked) {
       for (let dc = 0; dc < w; dc++) {
         const r = curRow + dr;
         const c = eb.col + dc;
-        if (r >= 0 && r < ROWS && c >= 0 && c < COLS) solid[r][c] = true;
+        if (r >= 0 && r < rows && c >= 0 && c < cols) solid[r][c] = true;
       }
     }
   }
@@ -68,6 +70,7 @@ function buildSolidMap(level, unlocked) {
 }
 
 function buildPlatformSupport(level, unlocked) {
+  const cols = level.grid[0]?.length || COLS;
   // Returns a Set of "c,r" standing cells where a player can stand ON a platform or raised earthBlock
   const support = new Set();
   for (const p of level.platforms || []) {
@@ -83,7 +86,7 @@ function buildPlatformSupport(level, unlocked) {
       const rc = Math.round(r0 + (r1 - r0) * f);
       const cc = Math.round(c0 + (c1 - c0) * f);
       for (let dc = 0; dc < w; dc++) {
-        if (rc - 1 >= 0 && cc + dc >= 0 && cc + dc < COLS) {
+        if (rc - 1 >= 0 && cc + dc >= 0 && cc + dc < cols) {
           support.add(cellKey(cc + dc, rc - 1));
         }
       }
@@ -93,7 +96,7 @@ function buildPlatformSupport(level, unlocked) {
     const w = cp.w ?? 2;
     const rc = cp.row;
     for (let dc = 0; dc < w; dc++) {
-      if (rc - 1 >= 0 && cp.col + dc >= 0 && cp.col + dc < COLS) {
+      if (rc - 1 >= 0 && cp.col + dc >= 0 && cp.col + dc < cols) {
         support.add(cellKey(cp.col + dc, rc - 1));
       }
     }
@@ -102,7 +105,7 @@ function buildPlatformSupport(level, unlocked) {
     const w = pb.w ?? 2;
     const rc = pb.row;
     for (let dc = 0; dc < w; dc++) {
-      if (rc - 1 >= 0 && pb.col + dc >= 0 && pb.col + dc < COLS) {
+      if (rc - 1 >= 0 && pb.col + dc >= 0 && pb.col + dc < cols) {
         support.add(cellKey(pb.col + dc, rc - 1));
       }
     }
@@ -117,7 +120,7 @@ function buildPlatformSupport(level, unlocked) {
     for (let step = 0; step <= rise; step++) {
       const rc = eb.row - step;
       for (let dc = 0; dc < w; dc++) {
-        if (rc - 1 >= 0 && eb.col + dc >= 0 && eb.col + dc < COLS) {
+        if (rc - 1 >= 0 && eb.col + dc >= 0 && eb.col + dc < cols) {
           support.add(cellKey(eb.col + dc, rc - 1));
         }
       }
@@ -127,10 +130,12 @@ function buildPlatformSupport(level, unlocked) {
 }
 
 function buildHazardSet(level, unlocked, el) {
+  const rows = level.grid.length;
+  const cols = level.grid[0]?.length || COLS;
   const safe = ELEMENT_META[el].safePool;
   const lethal = new Set();
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
       const ch = level.grid[r][c];
       const pool = ch === 'L' ? 'lava' : ch === 'W' ? 'water' : ch === 'M' ? 'mud' : ch === 'A' ? 'acid' : null;
       if (pool && pool !== safe) lethal.add(cellKey(c, r));
@@ -152,16 +157,20 @@ function buildHazardSet(level, unlocked, el) {
 }
 
 function isPassable(solid, lethal, c, r) {
-  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return false;
+  const rows = solid.length;
+  const cols = solid[0]?.length || COLS;
+  if (c < 0 || c >= cols || r < 0 || r >= rows) return false;
   if (solid[r][c]) return false;
   if (lethal.has(cellKey(c, r))) return false;
   return true;
 }
 
 function isStandingCell(solid, support, c, r, level, el) {
-  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return false;
+  const rows = solid.length;
+  const cols = solid[0]?.length || COLS;
+  if (c < 0 || c >= cols || r < 0 || r >= rows) return false;
   if (solid[r][c]) return false;
-  if (r + 1 < ROWS && solid[r + 1][c]) return true;
+  if (r + 1 < rows && solid[r + 1][c]) return true;
   if (support.has(cellKey(c, r))) return true;
   // Can walk across surface of own safe pool!
   const safe = ELEMENT_META[el].safePool;
@@ -213,6 +222,8 @@ function buildElevators(level, unlocked) {
 }
 
 function computeReachable(level, el, unlocked) {
+  const rows = level.grid.length;
+  const cols = level.grid[0]?.length || COLS;
   const solid = buildSolidMap(level, unlocked);
   const support = buildPlatformSupport(level, unlocked);
   const elevators = buildElevators(level, unlocked);
@@ -230,7 +241,7 @@ function computeReachable(level, el, unlocked) {
       const lr = eb.row - 1;
       for (let dc = 0; dc < w; dc++) {
         const lc = eb.col + dc;
-        if (lr >= 0 && lr < ROWS && lc >= 0 && lc < COLS) {
+        if (lr >= 0 && lr < rows && lc >= 0 && lc < cols) {
           solid[lr][lc] = false;
         }
       }
@@ -382,7 +393,7 @@ function computeReachable(level, el, unlocked) {
     }
 
     // Fall downward
-    if (!solid[r + 1]?.[c] && r + 1 < ROWS) {
+    if (!solid[r + 1]?.[c] && r + 1 < rows) {
       push(c, r + 1);
       // Slight air control while falling
       if (isPassable(solid, lethal, c - 1, r + 1)) push(c - 1, r + 1);
@@ -477,20 +488,25 @@ function verifyLevel(level) {
   const errors = [];
   const warnings = [];
 
-  // 1. Grid shape & chars
+  // 1. Grid shape & chars (supports wide scrolling levels with cols >= 28!)
   if (!Array.isArray(level.grid) || level.grid.length !== ROWS) {
     errors.push(`grid must have ${ROWS} rows (got ${level.grid?.length})`);
     return { errors, warnings };
   }
+  const cols = level.grid[0]?.length || COLS;
+  if (cols < COLS) {
+    errors.push(`grid width must be >= ${COLS} (got ${cols})`);
+    return { errors, warnings };
+  }
   for (let r = 0; r < ROWS; r++) {
     const row = level.grid[r];
-    if (typeof row !== 'string' || row.length !== COLS) {
-      errors.push(`row ${r} must have length ${COLS} (got ${row?.length})`);
+    if (typeof row !== 'string' || row.length !== cols) {
+      errors.push(`row ${r} must have length ${cols} (got ${row?.length})`);
       continue;
     }
-    for (let c = 0; c < COLS; c++) {
+    for (let c = 0; c < cols; c++) {
       if (!VALID_CHARS.has(row[c])) errors.push(`invalid char '${row[c]}' at (${c},${r})`);
-      if ((r === 0 || r === ROWS - 1 || c === 0 || c === COLS - 1) && row[c] !== '#') {
+      if ((r === 0 || r === ROWS - 1 || c === 0 || c === cols - 1) && row[c] !== '#') {
         errors.push(`border not solid at (${c},${r})`);
       }
     }
@@ -587,7 +603,7 @@ function verifyLevel(level) {
   }
   for (const cp of level.crumblePlatforms || []) {
     const w = cp.w ?? 2;
-    if (cp.row < 1 || cp.row >= ROWS - 1 || cp.col < 1 || cp.col + w > COLS - 1) {
+    if (cp.row < 1 || cp.row >= ROWS - 1 || cp.col < 1 || cp.col + w > cols - 1) {
       errors.push(`crumblePlatform out of bounds at (${cp.col},${cp.row}) w=${w}`);
     }
   }

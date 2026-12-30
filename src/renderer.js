@@ -11,7 +11,7 @@ import {
   BUMPER_COLORS,
   PHASE_COLORS,
   GRAVITY_ZONE_COLOR,
-} from './constants.js?v=17';
+} from './constants.js?v=18';
 
 function seededRand(seed) {
   let s = seed % 2147483647;
@@ -32,18 +32,22 @@ export class TempleRenderer {
   }
 
   prepareLevel(state) {
-    const key = `${state.level.id}:${state.level.title}`;
+    const worldW = state.worldW || WIDTH;
+    const worldH = state.worldH || HEIGHT;
+    const cols = state.cols || COLS;
+    const rows = state.rows || ROWS;
+    const key = `${state.level.id}:${state.level.title}:${worldW}`;
     if (this.bgLevelKey === key && this.bgCanvas) return;
     this.bgLevelKey = key;
 
     const off = document.createElement('canvas');
-    off.width = WIDTH;
-    off.height = HEIGHT;
+    off.width = worldW;
+    off.height = worldH;
     const g = off.getContext('2d');
     const rnd = seededRand(state.level.id * 997 + 41);
 
     // Warm dark mossy stone temple backdrop
-    const bgGrad = g.createLinearGradient(0, 0, 0, HEIGHT);
+    const bgGrad = g.createLinearGradient(0, 0, 0, worldH);
     const theme = state.level.theme || 'forest';
     if (theme === 'ember') {
       bgGrad.addColorStop(0, '#2a1f1a');
@@ -63,14 +67,14 @@ export class TempleRenderer {
       bgGrad.addColorStop(1, '#181710');
     }
     g.fillStyle = bgGrad;
-    g.fillRect(0, 0, WIDTH, HEIGHT);
+    g.fillRect(0, 0, worldW, worldH);
 
     // Recessed carved stone bricks in background
     const bw = 64;
     const bh = 32;
-    for (let y = 0; y < HEIGHT; y += bh) {
+    for (let y = 0; y < worldH; y += bh) {
       const offset = (Math.floor(y / bh) % 2) * (bw / 2);
-      for (let x = -bw; x < WIDTH + bw; x += bw) {
+      for (let x = -bw; x < worldW + bw; x += bw) {
         const shade = (rnd() - 0.5) * 14;
         const r = (theme === 'sky' ? 42 : 48) + shade;
         const gr = (theme === 'swamp' ? 48 : theme === 'sky' ? 50 : 44) + shade;
@@ -87,33 +91,32 @@ export class TempleRenderer {
     }
 
     // Subtle temple pilasters (decorative vertical columns)
-    for (let cx = 140; cx < WIDTH; cx += 280) {
+    for (let cx = 140; cx < worldW; cx += 280) {
       g.fillStyle = 'rgba(0,0,0,0.16)';
-      g.fillRect(cx - 22, 0, 44, HEIGHT);
+      g.fillRect(cx - 22, 0, 44, worldH);
       g.fillStyle = 'rgba(255,235,190,0.03)';
-      g.fillRect(cx - 18, 0, 8, HEIGHT);
-      g.fillRect(cx + 12, 0, 4, HEIGHT);
+      g.fillRect(cx - 18, 0, 8, worldH);
+      g.fillRect(cx + 12, 0, 4, worldH);
       // Carved zig-zag bands
       g.strokeStyle = 'rgba(180,155,105,0.06)';
       g.lineWidth = 2;
-      for (let cy = 60; cy < HEIGHT; cy += 120) {
+      for (let cy = 60; cy < worldH; cy += 120) {
         g.strokeRect(cx - 18, cy, 36, 12);
       }
     }
 
     // Warm diagonal light shafts from ceiling openings
     g.save();
-    for (let i = 0; i < 3; i++) {
-      const sx = 160 + i * 330 + rnd() * 60;
-      const shaft = g.createLinearGradient(sx, 0, sx + 140, HEIGHT * 0.8);
+    for (let sx = 160; sx < worldW - 80; sx += 340) {
+      const shaft = g.createLinearGradient(sx, 0, sx + 140, worldH * 0.8);
       shaft.addColorStop(0, theme === 'sky' ? 'rgba(185,220,255,0.075)' : 'rgba(255,228,155,0.065)');
       shaft.addColorStop(1, 'rgba(255,228,155,0)');
       g.fillStyle = shaft;
       g.beginPath();
       g.moveTo(sx, 0);
       g.lineTo(sx + 90, 0);
-      g.lineTo(sx + 250, HEIGHT * 0.85);
-      g.lineTo(sx + 100, HEIGHT * 0.85);
+      g.lineTo(sx + 250, worldH * 0.85);
+      g.lineTo(sx + 100, worldH * 0.85);
       g.closePath();
       g.fill();
     }
@@ -121,8 +124,8 @@ export class TempleRenderer {
 
     // Generate hanging vines attached to exposed ceilings
     this.vines = [];
-    for (let c = 1; c < COLS - 1; c++) {
-      for (let r = 0; r < ROWS - 3; r++) {
+    for (let c = 1; c < cols - 1; c++) {
+      for (let r = 0; r < rows - 3; r++) {
         if (state.grid[r][c] === '#' && state.grid[r + 1][c] === '.') {
           if (rnd() < (theme === 'swamp' ? 0.34 : 0.2)) {
             this.vines.push({
@@ -138,30 +141,25 @@ export class TempleRenderer {
     }
 
     // Pre-draw static foreground stone masonry tiles
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
         if (state.grid[r][c] !== '#') continue;
         this.drawStoneTile(g, state.grid, c, r, rnd, theme);
       }
     }
 
-    // Vignette edges
-    const vig = g.createRadialGradient(WIDTH / 2, HEIGHT / 2, HEIGHT * 0.42, WIDTH / 2, HEIGHT / 2, WIDTH * 0.65);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(0,0,0,0.34)');
-    g.fillStyle = vig;
-    g.fillRect(0, 0, WIDTH, HEIGHT);
-
     this.bgCanvas = off;
   }
 
   drawStoneTile(g, grid, c, r, rnd, theme) {
+    const rows = grid.length;
+    const cols = grid[0]?.length || COLS;
     const x = c * TILE;
     const y = r * TILE;
     const topOpen = r === 0 || grid[r - 1][c] !== '#';
-    const botOpen = r === ROWS - 1 || grid[r + 1][c] !== '#';
+    const botOpen = r === rows - 1 || grid[r + 1][c] !== '#';
     const leftOpen = c === 0 || grid[r][c - 1] !== '#';
-    const rightOpen = c === COLS - 1 || grid[r][c + 1] !== '#';
+    const rightOpen = c === cols - 1 || grid[r][c + 1] !== '#';
 
     const baseR = theme === 'ember' ? 76 : theme === 'sky' ? 68 : 74;
     const baseG = theme === 'ember' ? 62 : theme === 'sky' ? 74 : 68;
@@ -237,14 +235,18 @@ export class TempleRenderer {
     const ctx = this.ctx;
     ctx.save();
 
-    // Subtle screen shake
+    const worldW = state.worldW || WIDTH;
+    const camX = Math.max(0, Math.min(Math.max(0, worldW - WIDTH), Math.round(state.camX || 0)));
+
+    // Subtle screen shake + smooth camera scroll
     if (state.shake > 0) {
       const mag = state.shake * 7;
       ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
     }
+    ctx.translate(-camX, 0);
 
-    // 1. Pre-baked temple background + stone blocks
-    ctx.drawImage(this.bgCanvas, 0, 0);
+    // 1. Pre-baked temple background + stone blocks (visible slice)
+    ctx.drawImage(this.bgCanvas, camX, 0, WIDTH, HEIGHT, camX, 0, WIDTH, HEIGHT);
 
     // 2. Subtle glowing conduits linking mechanisms of the same group
     this.drawConduits(ctx, state);
@@ -319,6 +321,45 @@ export class TempleRenderer {
     this.drawParticles(ctx, state.particles);
     this.drawFloatingTexts(ctx, state.floatingTexts);
 
+    ctx.restore();
+
+    // 15. Screen-space subtle vignette + off-screen teammate arrows (for wide scrolling levels!)
+    const vig = ctx.createRadialGradient(WIDTH / 2, HEIGHT / 2, HEIGHT * 0.44, WIDTH / 2, HEIGHT / 2, WIDTH * 0.66);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.32)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    if (worldW > WIDTH) {
+      this.drawOffscreenIndicators(ctx, state, camX);
+    }
+  }
+
+  drawOffscreenIndicators(ctx, state, camX) {
+    ctx.save();
+    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    for (const el of state.elements) {
+      const p = state.players[el];
+      if (!p || p.dead) continue;
+      const sx = p.x + p.w / 2 - camX;
+      if (sx >= 14 && sx <= WIDTH - 14) continue;
+      const left = sx < 14;
+      const iy = Math.max(28, Math.min(HEIGHT - 28, p.y + p.h / 2));
+      const meta = ELEMENT_META[el];
+      const bx = left ? 10 : WIDTH - 10;
+      const label = left ? `◀ ${meta.name}` : `${meta.name} ▶`;
+      const tw = ctx.measureText(label).width + 14;
+      ctx.fillStyle = 'rgba(20, 16, 10, 0.85)';
+      ctx.strokeStyle = meta.color;
+      ctx.lineWidth = 1.8;
+      this.roundRect(ctx, left ? bx : bx - tw, iy - 12, tw, 24, 7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = meta.light;
+      ctx.textAlign = left ? 'left' : 'right';
+      ctx.fillText(label, left ? bx + 7 : bx - 7, iy);
+    }
     ctx.restore();
   }
 
@@ -581,8 +622,10 @@ export class TempleRenderer {
 
   drawPools(ctx, state) {
     const t = state.time;
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
+    const rows = state.rows || ROWS;
+    const cols = state.cols || COLS;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
         const ch = state.grid[r][c];
         if (ch !== 'L' && ch !== 'W' && ch !== 'M' && ch !== 'A') continue;
         const x = c * TILE;
@@ -1977,10 +2020,11 @@ export class TempleRenderer {
       ctx.lineWidth = 2.1;
       ctx.stroke();
 
-      // Glowing ancient chest crack runes
+      // Glowing ancient chest crack runes (+ jagged battle damage cracks when hp < maxHp!)
+      const damaged = (en.hp ?? 1) < (en.maxHp ?? 1);
       const runeAlpha = stunned ? 0.25 : 0.72 + Math.sin(t * 5 + en.id) * 0.22;
-      ctx.strokeStyle = stunned ? '#bbb' : `rgba(255, 152, 52, ${runeAlpha})`;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = stunned ? '#bbb' : damaged ? '#ff5430' : `rgba(255, 152, 52, ${runeAlpha})`;
+      ctx.lineWidth = damaged ? 2.4 : 2;
       ctx.beginPath();
       ctx.moveTo(0, 1 + bob);
       ctx.lineTo(-5, 6 + bob);
@@ -1988,10 +2032,15 @@ export class TempleRenderer {
       ctx.lineTo(5, 6 + bob);
       ctx.moveTo(0, 1 + bob);
       ctx.lineTo(0, 8.5 + bob);
+      if (damaged) {
+        // Extra shattered armor fractures on cracked tank golem!
+        ctx.moveTo(-10, -11 + bob); ctx.lineTo(-4, -3 + bob); ctx.lineTo(-9, 3 + bob);
+        ctx.moveTo(9, -12 + bob); ctx.lineTo(5, -4 + bob); ctx.lineTo(11, 2 + bob);
+      }
       ctx.stroke();
-      ctx.fillStyle = stunned ? '#999' : '#ffb84d';
+      ctx.fillStyle = stunned ? '#999' : damaged ? '#ff6438' : '#ffb84d';
       ctx.beginPath();
-      ctx.arc(0, 1 + bob, 2.5, 0, Math.PI * 2);
+      ctx.arc(0, 1 + bob, damaged ? 3.2 : 2.5, 0, Math.PI * 2);
       ctx.fill();
 
       // Wide shoulder pauldrons with temple moss tufts
@@ -2113,6 +2162,23 @@ export class TempleRenderer {
     }
 
     ctx.restore();
+
+    // Multi-hit tank HP pips above armored enemies (e.g. 2-hit Golem!)
+    if ((en.maxHp ?? 1) > 1) {
+      const pipW = 10;
+      const gap = 3;
+      const total = en.maxHp * pipW + (en.maxHp - 1) * gap;
+      const px0 = cx - total / 2;
+      const py0 = stunned ? en.y - 26 : en.y - 10;
+      ctx.save();
+      for (let i = 0; i < en.maxHp; i++) {
+        ctx.fillStyle = 'rgba(18, 12, 8, 0.72)';
+        ctx.fillRect(px0 + i * (pipW + gap) - 1, py0 - 1, pipW + 2, 6);
+        ctx.fillStyle = i < (en.hp ?? 1) ? '#ff9b38' : 'rgba(90, 75, 60, 0.45)';
+        ctx.fillRect(px0 + i * (pipW + gap), py0, pipW, 4);
+      }
+      ctx.restore();
+    }
 
     // Spinning golden 4-point stun stars & clean timer bar
     if (stunned) {

@@ -110,10 +110,10 @@ export const GROUP_COLORS = {
 };
 
 export const ENEMY_TYPES = {
-  beetle: { id: 'beetle', name: 'Жук-страж', w: 28, h: 20, speed: 62, color: '#a33246', accent: '#ff7d6b' },
-  bat:    { id: 'bat',    name: 'Тень-летун', w: 30, h: 22, speed: 78, color: '#6b3fa0', accent: '#d6a4ff' },
-  golem:  { id: 'golem',  name: 'Каменный страж', w: 32, h: 36, speed: 40, color: '#6c6458', accent: '#ff9b38' },
-  totem:  { id: 'totem',  name: 'Тотем', w: 28, h: 34, speed: 0, color: '#5c4934', accent: '#ff5240' },
+  beetle: { id: 'beetle', name: 'Жук-страж', w: 28, h: 20, speed: 62, hp: 1, color: '#a33246', accent: '#ff7d6b' },
+  bat:    { id: 'bat',    name: 'Тень-летун', w: 30, h: 22, speed: 78, hp: 1, color: '#6b3fa0', accent: '#d6a4ff' },
+  golem:  { id: 'golem',  name: 'Каменный страж', w: 32, h: 36, speed: 40, hp: 2, color: '#6c6458', accent: '#ff9b38' },
+  totem:  { id: 'totem',  name: 'Тотем', w: 28, h: 34, speed: 0, hp: 1, color: '#5c4934', accent: '#ff5240' },
 };
 
 export const PORTAL_COLORS = {
