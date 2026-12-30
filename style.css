@@ -292,7 +292,23 @@ body.pseudo-fullscreen #ability-bar {
   z-index: 20;
 }
 
+#overlay-title {
+  overflow: hidden;
+}
+
+.title-runes-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.42;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cg fill='none' stroke='%238c673d' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M32 22v44M32 28l18 14-18 14'/%3E%3Cpath d='M110 24l18 22-18 22-18-22zM110 38v16'/%3E%3Cpath d='M192 22v44M178 34h28M182 54l10-12 10 12'/%3E%3Cpath d='M48 112l16 14-16 14M64 112v42'/%3E%3Cpath d='M124 116l-18 18 18 18M124 116l18 18-18 18M124 106v56'/%3E%3Cpath d='M202 108v46M186 120l16-12 16 12M190 144h24'/%3E%3Cpath d='M36 184l14 20-14 20M62 184l-14 20 14 20'/%3E%3Cpath d='M116 182l18 42M134 182l-18 42M112 204h26'/%3E%3Cpath d='M196 184v40M182 194l14-10 14 10M182 214l14 10 14-10'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 220px 220px;
+}
+
 .temple-card {
+  position: relative;
+  z-index: 1;
   background: linear-gradient(180deg, #332c1f 0%, #211c14 100%);
   border: 2.5px solid var(--border);
   border-radius: 14px;
@@ -303,18 +319,32 @@ body.pseudo-fullscreen #ability-bar {
   text-align: center;
 }
 
+.title-card {
+  max-width: 860px;
+  padding: 36px 46px 38px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cg fill='none' stroke='%236e502d' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' opacity='0.38'%3E%3Cpath d='M26 18v34M26 24l14 11-14 11'/%3E%3Cpath d='M92 20l14 18-14 18-14-18z'/%3E%3Cpath d='M150 22v32M138 34h24'/%3E%3Cpath d='M38 110l12 12-12 12M50 110v34'/%3E%3Cpath d='M110 108v36M96 122l14-12 14 12'/%3E%3Cpath d='M154 114l-12 12 12 12M154 114l12 12-12 12'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(180deg, #352d20 0%, #201a12 100%);
+  background-size: 180px 180px, 100% 100%;
+  border-width: 3px;
+  box-shadow:
+    0 20px 54px rgba(0, 0, 0, 0.7),
+    inset 0 0 0 1px rgba(231, 196, 120, 0.14),
+    inset 0 1px 0 rgba(255, 232, 180, 0.24);
+}
+
 .title-card h1 {
-  font-size: clamp(30px, 4.2vw, 46px);
+  font-size: clamp(34px, 4.6vw, 52px);
   color: var(--gold);
-  letter-spacing: 0.5px;
+  letter-spacing: 0.6px;
   text-shadow: 0 3px 0 #1b150c;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .subtitle {
   color: var(--muted);
-  font-size: 16px;
-  margin-bottom: 20px;
+  font-size: 17px;
+  margin-bottom: 24px;
 }
 
 .emblem-row {
@@ -341,18 +371,18 @@ body.pseudo-fullscreen #ability-bar {
 .controls-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-bottom: 20px;
+  gap: 16px;
+  margin-bottom: 26px;
   text-align: left;
 }
 
 .ctl-box {
-  background: rgba(16, 13, 9, 0.55);
-  border: 1.5px solid #57492e;
+  background: rgba(16, 13, 9, 0.62);
+  border: 1.5px solid #5e4f31;
   border-radius: 10px;
-  padding: 12px 14px;
-  font-size: 13px;
-  line-height: 1.85;
+  padding: 16px 18px;
+  font-size: 14px;
+  line-height: 1.9;
 }
 
 .ctl-box h3 {
@@ -413,6 +443,18 @@ kbd {
 .temple-btn.small {
   padding: 6px 14px;
   font-size: 13px;
+}
+
+.temple-btn.unlock-btn {
+  background: linear-gradient(180deg, #2d5542 0%, #1d382b 100%);
+  border-color: #6bd69b;
+  color: #dcffea;
+}
+
+.temple-btn.unlock-btn.active {
+  background: linear-gradient(180deg, #3c7d5d 0%, #27543e 100%);
+  border-color: #a6f5c7;
+  box-shadow: 0 0 12px rgba(88, 224, 146, 0.35);
 }
 
 .temple-btn.finale-btn {
@@ -486,6 +528,8 @@ kbd {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 10px;
   white-space: nowrap;
 }
@@ -494,9 +538,9 @@ kbd {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   grid-template-rows: repeat(5, minmax(0, 1fr));
-  gap: clamp(6px, 0.9vw, 13px);
+  gap: clamp(5px, 0.7vw, 11px);
   overflow-y: auto;
   padding-right: 2px;
 }
@@ -701,6 +745,14 @@ kbd {
 .bar-mid {
   opacity: 0.72;
   white-space: nowrap;
+}
+
+@media (max-width: 1320px) {
+  .levels-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: minmax(88px, 1fr);
+  }
 }
 
 @media (max-width: 1120px) {

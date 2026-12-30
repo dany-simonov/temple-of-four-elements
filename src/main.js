@@ -1,8 +1,8 @@
-import { DT, ELEMENT_META } from './constants.js?v=14';
-import { createGameState, stepGame, switchPlayerElement } from './engine.js?v=14';
-import { TempleRenderer } from './renderer.js?v=14';
-import { TempleAudio } from './audio.js?v=14';
-import { LEVELS } from './levels/index.js?v=14';
+import { DT, ELEMENT_META } from './constants.js?v=15';
+import { createGameState, stepGame, switchPlayerElement } from './engine.js?v=15';
+import { TempleRenderer } from './renderer.js?v=15';
+import { TempleAudio } from './audio.js?v=15';
+import { LEVELS } from './levels/index.js?v=15';
 
 const STORAGE_KEY = 'temple4_progress_v1';
 const SETTINGS_KEY = 'temple4_settings_v1';
@@ -258,7 +258,7 @@ const musicButtons = [
 ].filter(Boolean);
 
 let progress = loadJson(STORAGE_KEY, {});
-let settings = loadJson(SETTINGS_KEY, { musicVolume: 0.35, musicMuted: false, sfxMuted: false });
+let settings = loadJson(SETTINGS_KEY, { musicVolume: 0.35, musicMuted: false, sfxMuted: false, unlockAll: false });
 audio.setMusicVolume(settings.musicVolume);
 audio.musicMuted = Boolean(settings.musicMuted);
 audio.sfxMuted = Boolean(settings.sfxMuted);
@@ -321,9 +321,21 @@ function openFinaleCelebration() {
 }
 
 function isLevelUnlocked(idx) {
+  if (settings.unlockAll) return true;
   if (idx <= 0) return true;
   const prevLvl = LEVELS[idx - 1];
   return Boolean(prevLvl && progress[prevLvl.id]);
+}
+
+function syncUnlockAllButton() {
+  const btn = document.getElementById('btn-unlock-all');
+  if (!btn) return;
+  const allOpen = Boolean(settings.unlockAll);
+  btn.textContent = allOpen ? '✓ Все открыты' : '🔓 Открыть все';
+  btn.classList.toggle('active', allOpen);
+  btn.title = allOpen
+    ? 'Нажмите, чтобы вернуть последовательное открытие'
+    : 'Открыть все уровни сразу для просмотра';
 }
 
 function syncAudioUI() {
@@ -545,6 +557,7 @@ function getLevelTier(id) {
 
 function renderLevelsGrid() {
   syncFinaleButtons();
+  syncUnlockAllButton();
   levelsGrid.innerHTML = '';
   const firstOpenIdx = LEVELS.findIndex((l, i) => isLevelUnlocked(i) && !progress[l.id]);
   LEVELS.forEach((lvl, idx) => {
@@ -622,6 +635,14 @@ document.getElementById('btn-levels').addEventListener('click', () => {
 document.getElementById('btn-levels-back').addEventListener('click', () => {
   mode = 'title';
   showOverlay('title');
+});
+
+document.getElementById('btn-unlock-all')?.addEventListener('click', () => {
+  audio.unlock();
+  settings.unlockAll = !settings.unlockAll;
+  saveJson(SETTINGS_KEY, settings);
+  renderLevelsGrid();
+  showToast(settings.unlockAll ? 'Все 45 уровней открыты!' : 'Включено последовательное открытие');
 });
 
 document.getElementById('btn-menu').addEventListener('click', () => {

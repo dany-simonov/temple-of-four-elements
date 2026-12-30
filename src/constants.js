@@ -125,6 +125,19 @@ export const PORTAL_COLORS = {
   lime:   { main: '#6bf04c', light: '#ddffd4', dark: '#226614' },
 };
 
+export const BUMPER_COLORS = {
+  emerald: { main: '#3de08a', light: '#d1ffe6', dark: '#105731' },
+  gold:    { main: '#ffc938', light: '#fff2ba', dark: '#6e4c0b' },
+  cyan:    { main: '#2ad4ff', light: '#d6f7ff', dark: '#0e5b73' },
+  pink:    { main: '#ff5ca8', light: '#ffd4ea', dark: '#731842' },
+};
+
+export const PHASE_COLORS = {
+  violet: { main: '#a86bff', light: '#e8d6ff', dark: '#3e1c73' },
+  amber:  { main: '#f5a833', light: '#ffecb8', dark: '#6b4209' },
+  cyan:   { main: '#33ccf5', light: '#d1f6ff', dark: '#0d5166' },
+};
+
 export const ABILITY_REACH = {
   fire: 90,
   water: 92,

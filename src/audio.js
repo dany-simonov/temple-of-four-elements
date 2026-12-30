@@ -295,6 +295,14 @@ export class TempleAudio {
           this.playTone(180, 620, 0.18, 'triangle', 0.08);
           this.playTone(260, 780, 0.14, 'sine', 0.04, 0.03);
           break;
+        case 'bumper':
+          this.playTone(380, 820, 0.13, 'triangle', 0.085);
+          this.playTone(760, 1080, 0.11, 'sine', 0.05, 0.025);
+          break;
+        case 'spikeKill':
+          this.playNoise(0.18, 900, 0.08, 'highpass');
+          this.playTone(240, 85, 0.22, 'sawtooth', 0.07);
+          break;
         case 'crumble':
           this.playNoise(0.22, 320, 0.07, 'lowpass');
           this.playTone(130, 55, 0.18, 'triangle', 0.05);

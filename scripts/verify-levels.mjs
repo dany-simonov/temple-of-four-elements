@@ -1,6 +1,6 @@
-import { COLS, ROWS, DT, ELEMENT_META, TILE, ABILITY_REACH, ENEMY_TYPES } from '../src/constants.js?v=14';
-import { createGameState, stepGame } from '../src/engine.js?v=14';
-import { LEVELS } from '../src/levels/index.js?v=14';
+import { COLS, ROWS, DT, ELEMENT_META, TILE, ABILITY_REACH, ENEMY_TYPES, BUMPER_COLORS, PHASE_COLORS } from '../src/constants.js?v=15';
+import { createGameState, stepGame } from '../src/engine.js?v=15';
+import { LEVELS } from '../src/levels/index.js?v=15';
 
 const VALID_CHARS = new Set(['#', '.', 'L', 'W', 'M', 'A']);
 
@@ -95,6 +95,15 @@ function buildPlatformSupport(level, unlocked) {
     for (let dc = 0; dc < w; dc++) {
       if (rc - 1 >= 0 && cp.col + dc >= 0 && cp.col + dc < COLS) {
         support.add(cellKey(cp.col + dc, rc - 1));
+      }
+    }
+  }
+  for (const pb of level.phaseBlocks || []) {
+    const w = pb.w ?? 2;
+    const rc = pb.row;
+    for (let dc = 0; dc < w; dc++) {
+      if (rc - 1 >= 0 && pb.col + dc >= 0 && pb.col + dc < COLS) {
+        support.add(cellKey(pb.col + dc, rc - 1));
       }
     }
   }
@@ -263,6 +272,11 @@ function computeReachable(level, el, unlocked) {
     springMap.set(cellKey(sp.col, sp.row), sp);
   }
 
+  const bumperMap = new Map();
+  for (const bp of level.bumpers || []) {
+    bumperMap.set(cellKey(bp.col, bp.row), bp);
+  }
+
   const sp = level.spawns[el];
   if (!sp) return { visited: new Set(), standing: new Set() };
 
@@ -300,6 +314,19 @@ function computeReachable(level, el, unlocked) {
     if (portalLinks.has(k)) {
       for (const dst of portalLinks.get(k)) {
         push(dst.c, dst.r);
+      }
+    }
+
+    // Energy bumpers launch players outward/upward
+    if (bumperMap.has(k)) {
+      const bp = bumperMap.get(k);
+      const rad = Math.max(2, Math.round(3 * (bp.power ?? 1.0)));
+      for (let up = 1; up <= rad; up++) {
+        if (r - up < 1) break;
+        for (let dc = -rad; dc <= rad; dc++) {
+          const tc = c + dc;
+          if (isPassable(solid, lethal, tc, r - up)) push(tc, r - up);
+        }
       }
     }
 
@@ -564,8 +591,56 @@ function verifyLevel(level) {
     if (level.grid[en.row]?.[en.col] === '#') {
       errors.push(`enemy '${en.type}' inside stone at (${en.col},${en.row})`);
     }
+    if (en.type !== 'bat' && level.grid[en.row + 1]?.[en.col] !== '#') {
+      warnings.push(`enemy '${en.type}' at (${en.col},${en.row}) not grounded on stone`);
+    }
     if (en.fireDir && !['left', 'right', 'up', 'down'].includes(en.fireDir)) {
       errors.push(`invalid totem fireDir '${en.fireDir}' at (${en.col},${en.row})`);
+    }
+  }
+  // 5c. Validate timedSpikes, bumpers, iceFloors, phaseBlocks
+  for (const ts of level.timedSpikes || []) {
+    const w = ts.w ?? 1;
+    for (let dc = 0; dc < w; dc++) {
+      if (level.grid[ts.row]?.[ts.col + dc] === '#') {
+        errors.push(`timedSpike inside stone at (${ts.col + dc},${ts.row})`);
+      }
+      if (level.grid[ts.row + 1]?.[ts.col + dc] !== '#') {
+        warnings.push(`timedSpike at (${ts.col + dc},${ts.row}) not resting on stone`);
+      }
+    }
+  }
+  for (const bp of level.bumpers || []) {
+    if (level.grid[bp.row]?.[bp.col] === '#') {
+      errors.push(`bumper inside stone at (${bp.col},${bp.row})`);
+    }
+    if (bp.color && !BUMPER_COLORS[bp.color]) {
+      errors.push(`invalid bumper color '${bp.color}' at (${bp.col},${bp.row})`);
+    }
+  }
+  for (const icf of level.iceFloors || []) {
+    const w = icf.w ?? 3;
+    for (let dc = 0; dc < w; dc++) {
+      if (level.grid[icf.row]?.[icf.col + dc] === '#') {
+        errors.push(`iceFloor inside stone at (${icf.col + dc},${icf.row})`);
+      }
+      if (level.grid[icf.row + 1]?.[icf.col + dc] !== '#') {
+        warnings.push(`iceFloor at (${icf.col + dc},${icf.row}) not resting on stone`);
+      }
+    }
+  }
+  for (const pb of level.phaseBlocks || []) {
+    const w = pb.w ?? 2;
+    const h = pb.h ?? 1;
+    for (let dr = 0; dr < h; dr++) {
+      for (let dc = 0; dc < w; dc++) {
+        if (level.grid[pb.row + dr]?.[pb.col + dc] === '#') {
+          errors.push(`phaseBlock overlaps stone at (${pb.col + dc},${pb.row + dr})`);
+        }
+      }
+    }
+    if (pb.color && !PHASE_COLORS[pb.color]) {
+      errors.push(`invalid phaseBlock color '${pb.color}' at (${pb.col},${pb.row})`);
     }
   }
   // Check visual overlap of floor switches with platform start tiles

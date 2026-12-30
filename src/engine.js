@@ -15,9 +15,10 @@ import {
   ELEMENT_META,
   ENEMY_TYPES,
   PORTAL_COLORS,
+  BUMPER_COLORS,
   ABILITY_REACH,
   STUN_DURATION,
-} from './constants.js?v=14';
+} from './constants.js?v=15';
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -346,6 +347,62 @@ export function createGameState(level) {
     timer: 0,
   }));
 
+  const timedSpikes = (level.timedSpikes || []).map((ts, idx) => ({
+    id: idx,
+    col: ts.col,
+    row: ts.row,
+    x: ts.col * TILE,
+    y: ts.row * TILE,
+    w: (ts.w ?? 1) * TILE,
+    h: TILE,
+    period: ts.period ?? 3.2,
+    activeDur: ts.activeDur ?? 1.15,
+    warnDur: ts.warnDur ?? 0.65,
+    offset: ts.offset ?? 0,
+    phase: 'idle', // 'idle' | 'warn' | 'active'
+    extend: 0,
+  }));
+
+  const bumpers = (level.bumpers || []).map((bp, idx) => ({
+    id: idx,
+    col: bp.col,
+    row: bp.row,
+    x: bp.col * TILE + TILE / 2,
+    y: bp.row * TILE + TILE / 2,
+    r: bp.r ?? 16,
+    power: bp.power ?? 1.0,
+    color: bp.color || 'emerald',
+    anim: 0,
+    cooldown: 0,
+  }));
+
+  const iceFloors = (level.iceFloors || []).map((icf, idx) => ({
+    id: idx,
+    col: icf.col,
+    row: icf.row,
+    x: icf.col * TILE,
+    y: (icf.row + 1) * TILE - 7,
+    w: (icf.w ?? 3) * TILE,
+    h: 7,
+  }));
+
+  const phaseBlocks = (level.phaseBlocks || []).map((pb, idx) => ({
+    id: idx,
+    col: pb.col,
+    row: pb.row,
+    x: pb.col * TILE,
+    y: pb.row * TILE,
+    w: (pb.w ?? 2) * TILE,
+    h: (pb.h ?? 1) * TILE,
+    activeSlot: pb.phase ?? 0,
+    period: pb.period ?? 2.6,
+    offset: pb.offset ?? 0,
+    color: pb.color || 'violet',
+    solid: (pb.phase ?? 0) === 0,
+    blink: 0,
+    ignoreEntities: new Set(),
+  }));
+
   const enemies = (level.enemies || []).map((en, idx) => {
     const meta = ENEMY_TYPES[en.type] || ENEMY_TYPES.beetle;
     const x = en.col * TILE + (TILE - meta.w) / 2;
@@ -413,6 +470,10 @@ export function createGameState(level) {
     portals,
     springs,
     crumblePlatforms,
+    timedSpikes,
+    bumpers,
+    iceFloors,
+    phaseBlocks,
     enemies,
     projectiles: [],
     torches,
@@ -500,7 +561,16 @@ export function spawnFloatingText(state, x, y, text, color = '#ffe27a', life = 0
   });
 }
 
-function getSolidRects(state, ignoreEntity = null, ignorePlatform = null) {
+function isOnIceFloor(state, ent) {
+  if (!ent.onGround || !state.iceFloors || state.iceFloors.length === 0) return false;
+  const foot = { x: ent.x + 2, y: ent.y + ent.h - 2, w: ent.w - 4, h: 6 };
+  for (const icf of state.iceFloors) {
+    if (rectsOverlap(foot, icf)) return true;
+  }
+  return false;
+}
+
+function getSolidRects(state, ignoreEntity = null, ignorePlatform = null, forEntity = null) {
   const solids = [];
   for (const g of state.gates) {
     if (g.progress < 0.82) {
@@ -523,6 +593,11 @@ function getSolidRects(state, ignoreEntity = null, ignorePlatform = null) {
   for (const cp of state.crumblePlatforms) {
     if (cp.phase !== 'gone' && cp !== ignorePlatform) {
       solids.push({ x: cp.x, y: cp.y, w: cp.w, h: cp.h, kind: 'crumble', ref: cp });
+    }
+  }
+  for (const pb of state.phaseBlocks) {
+    if (pb.solid && (!forEntity || !pb.ignoreEntities.has(forEntity))) {
+      solids.push({ x: pb.x, y: pb.y, w: pb.w, h: pb.h, kind: 'phase', ref: pb });
     }
   }
   for (const b of state.boxes) {
@@ -567,7 +642,7 @@ function resolveEntityX(state, ent, dx, isBox = false, pusherElement = null, ign
   }
 
   // Dynamic solids
-  for (const s of getSolidRects(state, ent, ignorePlatform)) {
+  for (const s of getSolidRects(state, ent, ignorePlatform, ent)) {
     if (s.kind === 'platform' || s.kind === 'crumble') continue;
     if (!rectsOverlap(ent, s)) continue;
     // Allow pushing boxes & rolling boulders
@@ -640,7 +715,7 @@ function resolveEntityY(state, ent, dy, isBox = false, ignorePlatform = null, ke
     }
   }
 
-  for (const s of getSolidRects(state, ent, ignorePlatform)) {
+  for (const s of getSolidRects(state, ent, ignorePlatform, ent)) {
     if (!rectsOverlap(ent, s)) continue;
     const isOneWay = s.kind === 'platform' || s.kind === 'crumble';
     const landTol = isOneWay ? 18 : 12;
@@ -954,6 +1029,51 @@ export function stepGame(state, input, dt) {
     sp.anim = Math.max(0, sp.anim - dt * 4.5);
     sp.cooldown = Math.max(0, sp.cooldown - dt);
   }
+  for (const bp of state.bumpers) {
+    bp.anim = Math.max(0, bp.anim - dt * 4.2);
+    bp.cooldown = Math.max(0, bp.cooldown - dt);
+  }
+  // Update timed crystal spikes
+  for (const ts of state.timedSpikes) {
+    const cyc = ((state.time + ts.offset) % ts.period + ts.period) % ts.period;
+    const activeStart = ts.period - ts.activeDur;
+    const warnStart = Math.max(0, activeStart - ts.warnDur);
+    if (cyc >= activeStart) {
+      ts.phase = 'active';
+      ts.extend += (1 - ts.extend) * Math.min(1, dt * 18);
+    } else if (cyc >= warnStart) {
+      ts.phase = 'warn';
+      ts.extend += (0.28 - ts.extend) * Math.min(1, dt * 12);
+    } else {
+      ts.phase = 'idle';
+      ts.extend += (0 - ts.extend) * Math.min(1, dt * 14);
+    }
+  }
+  // Update alternating phase blocks (never crush entities already inside!)
+  for (const pb of state.phaseBlocks) {
+    const pos = ((state.time + pb.offset) % (pb.period * 2) + pb.period * 2) % (pb.period * 2);
+    const slot = pos < pb.period ? 0 : 1;
+    const timeLeft = pb.period - (pos % pb.period);
+    pb.blink = timeLeft < 0.65 ? Math.sin(state.time * 28) * 0.5 + 0.5 : 0;
+    const wasSolid = pb.solid;
+    pb.solid = slot === pb.activeSlot;
+    if (pb.solid && !wasSolid) {
+      for (const el of state.elements) {
+        const p = state.players[el];
+        if (p && !p.dead && rectsOverlap(p, pb)) pb.ignoreEntities.add(p);
+      }
+      for (const b of state.boxes) {
+        if (rectsOverlap(b, pb)) pb.ignoreEntities.add(b);
+      }
+    }
+    if (!pb.solid) {
+      pb.ignoreEntities.clear();
+    } else {
+      for (const ent of Array.from(pb.ignoreEntities)) {
+        if (!rectsOverlap(ent, pb)) pb.ignoreEntities.delete(ent);
+      }
+    }
+  }
 
   if (state.status === 'won') {
     state.winTimer += dt;
@@ -1224,7 +1344,8 @@ export function stepGame(state, input, dt) {
           p.vx *= Math.pow(0.72, dt);
         }
       } else {
-        const accel = p.onGround ? 18 : 11;
+        const onIce = isOnIceFloor(state, p);
+        const accel = p.onGround ? (onIce ? 2.8 : 18) : 11;
         p.vx += (targetVx - p.vx) * Math.min(1, dt * accel);
         if (Math.abs(p.vx) < 2 && targetVx === 0) p.vx = 0;
       }
@@ -1280,8 +1401,8 @@ export function stepGame(state, input, dt) {
             if (!jumpHeld && p.vy < -120) p.vy *= 0.85;
           }
           windAy -= lift;
-          // Keep Air responsive sideways inside updrafts
-          if (p.vy < -320) p.vy = -320;
+          // Keep Air responsive sideways inside updrafts (don't kill active spring launches!)
+          if (p.vy < -320 && p.springAirTimer <= 0) p.vy = -320;
           if (el === 'air') p.jumpsLeft = Math.max(p.jumpsLeft, 1);
         } else if (wz.dir === 'left') {
           windAx -= 620 * wz.power * mult;
@@ -1374,6 +1495,7 @@ export function stepGame(state, input, dt) {
         sp.anim = 1;
         if (sp.dir === 'up') {
           p.vy = -700 * sp.power;
+          p.springAirTimer = 0.42;
         } else if (sp.dir === 'left') {
           p.vx = -470 * sp.power;
           p.vy = -510 * sp.power;
@@ -1422,6 +1544,50 @@ export function stepGame(state, input, dt) {
       }
     }
 
+    // Check timed crystal spikes
+    if (!p.dead) {
+      for (const ts of state.timedSpikes) {
+        if (ts.phase !== 'active' || ts.extend < 0.55) continue;
+        const hitbox = { x: ts.x + 5, y: ts.y + ts.h - 22, w: ts.w - 10, h: 20 };
+        if (rectsOverlap(p, hitbox)) {
+          killPlayer(state, p, 'spike', `${ELEMENT_META[el].name} пронзён импульсными шипами!`);
+          state.events.push({ type: 'spikeKill' });
+          break;
+        }
+      }
+    }
+
+    // Check energy bumpers (pinball radial bounce!)
+    if (!p.dead) {
+      const pcx = p.x + p.w / 2;
+      const pcy = p.y + p.h / 2;
+      for (const bp of state.bumpers) {
+        if (bp.cooldown > 0) continue;
+        const dx = pcx - bp.x;
+        const dy = pcy - bp.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = bp.r + Math.max(p.w, p.h) * 0.44;
+        if (dist < minDist) {
+          const nx = dist > 0.1 ? dx / dist : 0;
+          const ny = dist > 0.1 ? dy / dist : -1;
+          bp.cooldown = 0.16;
+          bp.anim = 1;
+          p.vx = nx * 460 * bp.power;
+          p.vy = ny > 0.35 ? ny * 360 * bp.power : Math.min(-360 * bp.power, ny * 540 * bp.power);
+          p.onGround = false;
+          p.springAirTimer = 0.52;
+          p.jumpsLeft = meta.maxJumps;
+          p.scaleX = 1.24;
+          p.scaleY = 0.78;
+          const bcol = BUMPER_COLORS[bp.color] || BUMPER_COLORS.emerald;
+          spawnBurst(state, bp.x + nx * bp.r, bp.y + ny * bp.r, bcol.light, 12, 130, 0.35, 0.15);
+          spawnRingParticle(state, bp.x, bp.y, bcol.main, 0, 0, bp.r + 22, 0.28);
+          state.events.push({ type: 'bumper' });
+          break;
+        }
+      }
+    }
+
     // Collect gems
     const pcx = p.x + p.w / 2;
     const pcy = p.y + p.h / 2;
@@ -1441,7 +1607,8 @@ export function stepGame(state, input, dt) {
     b.portalCooldown = Math.max(0, b.portalCooldown - dt);
     b.springAirTimer = Math.max(0, b.springAirTimer - dt);
     const prevX = b.x;
-    const drag = b.springAirTimer > 0 && !b.onGround ? 0.72 : (b.rolling ? 0.62 : 0.08);
+    const onIce = isOnIceFloor(state, b);
+    const drag = b.springAirTimer > 0 && !b.onGround ? 0.72 : (onIce ? 0.88 : (b.rolling ? 0.62 : 0.08));
     b.vx *= Math.pow(drag, dt);
     if (Math.abs(b.vx) < 2) b.vx = 0;
     b.vy = clamp(b.vy + GRAVITY * dt, -900, MAX_FALL);
@@ -1462,6 +1629,32 @@ export function stepGame(state, input, dt) {
         b.onGround = false;
         spawnBurst(state, sp.x + sp.w / 2, sp.y, '#ffe070', 8, 95, 0.3, 0.4);
         state.events.push({ type: 'spring' });
+        break;
+      }
+    }
+
+    // Energy bumpers bounce boxes & rolling boulders!
+    for (const bp of state.bumpers) {
+      if (bp.cooldown > 0) continue;
+      const bcx = b.x + b.w / 2;
+      const bcy = b.y + b.h / 2;
+      const dx = bcx - bp.x;
+      const dy = bcy - bp.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = bp.r + b.w * 0.5;
+      if (dist < minDist) {
+        const nx = dist > 0.1 ? dx / dist : 0;
+        const ny = dist > 0.1 ? dy / dist : -1;
+        bp.cooldown = 0.18;
+        bp.anim = 1;
+        b.vx = nx * 430 * bp.power;
+        b.vy = ny > 0.35 ? ny * 320 * bp.power : Math.min(-300 * bp.power, ny * 470 * bp.power);
+        b.onGround = false;
+        b.springAirTimer = 0.55;
+        const bcol = BUMPER_COLORS[bp.color] || BUMPER_COLORS.emerald;
+        spawnBurst(state, bp.x + nx * bp.r, bp.y + ny * bp.r, bcol.light, 10, 110, 0.32, 0.2);
+        spawnRingParticle(state, bp.x, bp.y, bcol.main, 0, 0, bp.r + 20, 0.26);
+        state.events.push({ type: 'bumper' });
         break;
       }
     }

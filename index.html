@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Храм Четырёх Стихий — Игра на двоих</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=14" />
-  <link rel="stylesheet" href="style.css?v=14" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=15" />
+  <link rel="stylesheet" href="style.css?v=15" />
 </head>
 <body>
   <div id="app">
@@ -13,7 +13,7 @@
       <div class="hud-left">
         <button id="btn-menu" class="icon-btn" title="К списку уровней (Esc)">☰</button>
         <div class="level-badge">
-          <span id="hud-level-num">1/35</span>
+          <span id="hud-level-num">1/45</span>
           <span id="hud-level-title">Первые шаги</span>
         </div>
       </div>
@@ -47,6 +47,7 @@
 
       <!-- Title Overlay -->
       <section id="overlay-title" class="overlay">
+        <div class="title-runes-bg" aria-hidden="true"></div>
         <div class="temple-card title-card">
           <div class="emblem-row">
             <span class="el-chip fire">Огонь</span>
@@ -74,11 +75,10 @@
 
           <div class="actions">
             <button id="btn-play" class="temple-btn primary">Играть</button>
-            <button id="btn-levels" class="temple-btn">Уровни (35)</button>
+            <button id="btn-levels" class="temple-btn">Уровни</button>
             <button id="btn-title-finale" class="temple-btn finale-btn hidden">👑 Поздравляю!</button>
             <button id="btn-title-fullscreen" class="temple-btn">⛶ Полный экран</button>
           </div>
-          <p class="hint-foot">1–20 лёгкие · 21–25 средние · 26–35 сложные (враги, порталы, валуны, батуты!)</p>
         </div>
       </section>
 
@@ -88,9 +88,10 @@
           <div class="card-head">
             <div class="head-title">
               <h2>Залы Храма</h2>
-              <p class="levels-sub">1–20 лёгкие · 21–25 средние · 26–35 сложные (враги, порталы, валуны)</p>
+              <p class="levels-sub">1–20 лёгкие · 21–25 средние · 26–45 сложные (враги, порталы, валуны, шипы, бамперы, фазы)</p>
             </div>
             <div class="head-actions">
+              <button id="btn-unlock-all" class="temple-btn small unlock-btn" title="Открыть или снова закрыть уровни по порядку">🔓 Открыть все</button>
               <button id="btn-levels-finale" class="temple-btn small finale-btn hidden">👑 Поздравляю!</button>
               <div class="music-control" title="Громкость музыки">
                 <button id="btn-music-menu" class="icon-btn small-icon" title="Музыка вкл/выкл">♪</button>
@@ -250,11 +251,11 @@
               </svg>
             </div>
           </div>
-          <h2 class="finale-title">ВЫ ПРОШЛИ ВСЕ 35 УРОВНЕЙ!</h2>
+          <h2 class="finale-title">ВЫ ПРОШЛИ ВСЕ 45 УРОВНЕЙ!</h2>
           <p class="finale-hall">Вы включены в Зал Великого Говна! 👑</p>
           <p class="finale-scratch-hint">✋ Почеши короля мышкой! Почёсано: <strong id="scratch-count">0</strong></p>
           <div class="finale-stats">
-            <div>Время зала 35: <strong id="finale-time">00:00</strong></div>
+            <div>Время зала 45: <strong id="finale-time">00:00</strong></div>
             <div>Кристаллы: <strong id="finale-gems">0/0</strong></div>
           </div>
           <div class="actions">
@@ -273,6 +274,6 @@
     </footer>
   </div>
 
-  <script type="module" src="src/main.js?v=14"></script>
+  <script type="module" src="src/main.js?v=15"></script>
 </body>
 </html>

@@ -8,7 +8,9 @@ import {
   GROUP_COLORS,
   ENEMY_TYPES,
   PORTAL_COLORS,
-} from './constants.js?v=14';
+  BUMPER_COLORS,
+  PHASE_COLORS,
+} from './constants.js?v=15';
 
 function seededRand(seed) {
   let s = seed % 2147483647;
@@ -271,10 +273,14 @@ export class TempleRenderer {
     for (const fw of state.fireWalls) if (!fw.extinguished) this.drawFireWall(ctx, fw, state.time);
     for (const plat of state.platforms) this.drawPlatform(ctx, plat);
     for (const cp of state.crumblePlatforms) this.drawCrumblePlatform(ctx, cp, state.time);
+    for (const pb of state.phaseBlocks) this.drawPhaseBlock(ctx, pb, state.time);
+    for (const icf of state.iceFloors) this.drawIceFloor(ctx, icf, state.time);
 
-    // 9b. Portals & springs
+    // 9b. Portals, springs, timed spikes, bumpers
     for (const pt of state.portals) this.drawPortal(ctx, pt, state.time);
     for (const sp of state.springs) this.drawSpring(ctx, sp);
+    for (const ts of state.timedSpikes) this.drawTimedSpikes(ctx, ts, state.time);
+    for (const bp of state.bumpers) this.drawBumper(ctx, bp, state.time);
 
     // 10. Switches (plates, levers, braziers, basins, wind switches)
     for (const pl of state.plates) this.drawPlate(ctx, pl);
@@ -1160,7 +1166,7 @@ export class TempleRenderer {
   drawPortal(ctx, pt, t) {
     const col = PORTAL_COLORS[pt.color] || PORTAL_COLORS.cyan;
     const cx = pt.x;
-    const cy = pt.y;
+    const cy = pt.y - 2;
     ctx.save();
 
     // Outer ambient glow
@@ -1191,14 +1197,14 @@ export class TempleRenderer {
     innerGrad.addColorStop(1, col.dark);
     ctx.fillStyle = innerGrad;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 13.5, 20.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 13.5, 19, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Bright energetic outer ring
     ctx.strokeStyle = col.main;
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 14, 21, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 14, 19.5, 0, 0, Math.PI * 2);
     ctx.stroke();
 
     // Spinning inner swirl arcs
@@ -1317,6 +1323,219 @@ export class TempleRenderer {
     }
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
+  }
+
+  drawTimedSpikes(ctx, ts, t) {
+    const count = Math.max(2, Math.round(ts.w / 14));
+    const step = ts.w / count;
+    const by = ts.y + ts.h;
+    ctx.save();
+
+    // Recessed obsidian-brass grate base
+    ctx.fillStyle = '#29221a';
+    ctx.fillRect(ts.x + 1, by - 6, ts.w - 2, 6);
+    ctx.fillStyle = ts.phase === 'active' ? '#ff4a5a' : ts.phase === 'warn' ? '#ffae33' : '#63533c';
+    ctx.fillRect(ts.x + 2, by - 5, ts.w - 4, 2);
+
+    // Telegraph floor glow during warn & active phases
+    if (ts.phase === 'warn' || ts.phase === 'active') {
+      const glow = ctx.createLinearGradient(0, by - 26, 0, by);
+      if (ts.phase === 'active') {
+        glow.addColorStop(0, 'rgba(255, 65, 90, 0)');
+        glow.addColorStop(1, 'rgba(255, 50, 80, 0.45)');
+      } else {
+        const pulse = 0.25 + 0.25 * Math.sin(t * 24);
+        glow.addColorStop(0, 'rgba(255, 180, 50, 0)');
+        glow.addColorStop(1, `rgba(255, 175, 45, ${pulse})`);
+      }
+      ctx.fillStyle = glow;
+      ctx.fillRect(ts.x, by - 26, ts.w, 26);
+    }
+
+    // Crystal spikes rising from grate
+    const hMax = 24 * ts.extend;
+    if (hMax > 2) {
+      const jitter = ts.phase === 'warn' ? Math.sin(t * 48) * 1.1 : 0;
+      for (let i = 0; i < count; i++) {
+        const sx = ts.x + step * (i + 0.5) + jitter;
+        const sh = hMax * (i % 2 === 0 ? 1.0 : 0.8);
+        const sg = ctx.createLinearGradient(sx - 5, by - sh, sx + 5, by);
+        if (ts.phase === 'active') {
+          sg.addColorStop(0, '#ffd4db');
+          sg.addColorStop(0.35, '#ff3355');
+          sg.addColorStop(1, '#5e0f20');
+        } else {
+          sg.addColorStop(0, '#fff0b3');
+          sg.addColorStop(0.5, '#e89828');
+          sg.addColorStop(1, '#5e3608');
+        }
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.moveTo(sx - step * 0.36, by - 4);
+        ctx.lineTo(sx, by - 4 - sh);
+        ctx.lineTo(sx + step * 0.36, by - 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = ts.phase === 'active' ? '#360912' : '#402606';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Crisp bevel highlight edge
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.beginPath();
+        ctx.moveTo(sx - step * 0.14, by - 5);
+        ctx.lineTo(sx, by - 4 - sh);
+        ctx.lineTo(sx, by - 5);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  drawBumper(ctx, bp, t) {
+    const col = BUMPER_COLORS[bp.color] || BUMPER_COLORS.emerald;
+    const scale = 1 + bp.anim * 0.32;
+    ctx.save();
+    ctx.translate(bp.x, bp.y);
+
+    // Subtle energy field glow
+    const glow = ctx.createRadialGradient(0, 0, bp.r * 0.3, 0, 0, bp.r * 1.9 + bp.anim * 10);
+    glow.addColorStop(0, col.light);
+    glow.addColorStop(0.45, col.main);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 0.38 + bp.anim * 0.45;
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, bp.r * 1.9 + bp.anim * 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.scale(scale, scale);
+
+    // Outer brass mounting ring
+    ctx.fillStyle = '#3b3022';
+    ctx.beginPath();
+    ctx.arc(0, 0, bp.r + 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = col.main;
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+
+    // Inner glowing crystal orb
+    const orb = ctx.createRadialGradient(-bp.r * 0.25, -bp.r * 0.28, 2, 0, 0, bp.r);
+    orb.addColorStop(0, '#ffffff');
+    orb.addColorStop(0.32, col.light);
+    orb.addColorStop(0.75, col.main);
+    orb.addColorStop(1, col.dark);
+    ctx.fillStyle = orb;
+    ctx.beginPath();
+    ctx.arc(0, 0, bp.r - 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating diamond star emblem inside bumper
+    ctx.rotate(t * 2.1 + bp.id);
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    const s = bp.r * 0.46;
+    ctx.beginPath();
+    ctx.moveTo(0, -s); ctx.lineTo(s * 0.35, -s * 0.35);
+    ctx.lineTo(s, 0); ctx.lineTo(s * 0.35, s * 0.35);
+    ctx.lineTo(0, s); ctx.lineTo(-s * 0.35, s * 0.35);
+    ctx.lineTo(-s, 0); ctx.lineTo(-s * 0.35, -s * 0.35);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawIceFloor(ctx, icf, t) {
+    ctx.save();
+    // Glossy frozen crystal carpet sitting on top of stone floor
+    const grad = ctx.createLinearGradient(0, icf.y, 0, icf.y + icf.h);
+    grad.addColorStop(0, '#e8fbff');
+    grad.addColorStop(0.45, '#7de0ff');
+    grad.addColorStop(1, '#2b8ab8');
+    ctx.fillStyle = grad;
+    this.roundRect(ctx, icf.x + 1, icf.y, icf.w - 2, icf.h, 3);
+    ctx.fill();
+
+    // Animated diagonal frost sheen glint
+    const glintX = icf.x + ((t * 52 + icf.id * 40) % (icf.w + 40)) - 20;
+    ctx.save();
+    this.roundRect(ctx, icf.x + 1, icf.y, icf.w - 2, icf.h, 3);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    ctx.beginPath();
+    ctx.moveTo(glintX, icf.y);
+    ctx.lineTo(glintX + 18, icf.y);
+    ctx.lineTo(glintX + 10, icf.y + icf.h);
+    ctx.lineTo(glintX - 8, icf.y + icf.h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Tiny frost crystal spikes sticking subtly downward on edges
+    ctx.fillStyle = '#c8f5ff';
+    for (let x = icf.x + 8; x < icf.x + icf.w - 8; x += 22) {
+      ctx.beginPath();
+      ctx.moveTo(x - 3, icf.y + 1);
+      ctx.lineTo(x, icf.y - 3);
+      ctx.lineTo(x + 3, icf.y + 1);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawPhaseBlock(ctx, pb, t) {
+    const col = PHASE_COLORS[pb.color] || PHASE_COLORS.violet;
+    ctx.save();
+    if (!pb.solid) {
+      // Ghost ethereal outline when passable
+      ctx.strokeStyle = col.main;
+      ctx.globalAlpha = 0.34 + pb.blink * 0.45;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      this.roundRect(ctx, pb.x + 2, pb.y + 2, pb.w - 4, pb.h - 4, 5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = col.main;
+      ctx.globalAlpha = 0.08 + pb.blink * 0.14;
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // Solid shimmering rune slab
+    ctx.globalAlpha = pb.blink > 0 ? 0.65 + pb.blink * 0.35 : 0.96;
+    const grad = ctx.createLinearGradient(pb.x, pb.y, pb.x, pb.y + pb.h);
+    grad.addColorStop(0, col.light);
+    grad.addColorStop(0.28, col.main);
+    grad.addColorStop(1, col.dark);
+    ctx.fillStyle = grad;
+    this.roundRect(ctx, pb.x + 1, pb.y + 1, pb.w - 2, pb.h - 2, 5);
+    ctx.fill();
+
+    ctx.strokeStyle = col.light;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Inner glowing rune diamonds
+    const cnt = Math.max(1, Math.round(pb.w / 38));
+    const step = pb.w / cnt;
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    for (let i = 0; i < cnt; i++) {
+      const rx = pb.x + step * (i + 0.5);
+      const ry = pb.y + pb.h / 2;
+      const p = 4.5 + Math.sin(t * 4 + i + pb.id) * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry - p);
+      ctx.lineTo(rx + p, ry);
+      ctx.lineTo(rx, ry + p);
+      ctx.lineTo(rx - p, ry);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
   }
 
