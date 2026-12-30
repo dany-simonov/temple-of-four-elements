@@ -1,8 +1,8 @@
-import { DT, ELEMENT_META } from './constants.js?v=16';
-import { createGameState, stepGame, switchPlayerElement } from './engine.js?v=16';
-import { TempleRenderer } from './renderer.js?v=16';
-import { TempleAudio } from './audio.js?v=16';
-import { LEVELS } from './levels/index.js?v=16';
+import { DT, ELEMENT_META } from './constants.js?v=17';
+import { createGameState, stepGame, switchPlayerElement } from './engine.js?v=17';
+import { TempleRenderer } from './renderer.js?v=17';
+import { TempleAudio } from './audio.js?v=17';
+import { LEVELS } from './levels/index.js?v=17';
 
 const STORAGE_KEY = 'temple4_progress_v1';
 const SETTINGS_KEY = 'temple4_settings_v1';
@@ -30,6 +30,8 @@ const overlayFinale = document.getElementById('overlay-finale');
 const confettiCanvas = document.getElementById('confetti-canvas');
 const confettiCtx = confettiCanvas ? confettiCanvas.getContext('2d') : null;
 const levelsGrid = document.getElementById('levels-grid');
+const LEVELS_PER_PAGE = 10;
+let levelPage = 0;
 
 let confettiPieces = [];
 let scratchCount = 0;
@@ -556,12 +558,34 @@ function getLevelTier(id) {
   return { cls: 'easy', badge: 'ЛЁГКИЙ', label: 'Лёгкий' };
 }
 
-function renderLevelsGrid() {
+function getTotalPages() {
+  return Math.max(1, Math.ceil(LEVELS.length / LEVELS_PER_PAGE));
+}
+
+function goToLevelPage(nextPage, dir = 0) {
+  const totalPages = getTotalPages();
+  levelPage = Math.max(0, Math.min(totalPages - 1, nextPage));
+  renderLevelsGrid(dir);
+}
+
+function renderLevelsGrid(slideDir = 0) {
   syncFinaleButtons();
   syncUnlockAllButton();
+  const totalPages = getTotalPages();
+  levelPage = Math.max(0, Math.min(totalPages - 1, levelPage));
+  const start = levelPage * LEVELS_PER_PAGE;
+  const end = Math.min(LEVELS.length, start + LEVELS_PER_PAGE);
+
   levelsGrid.innerHTML = '';
+  if (slideDir !== 0) {
+    levelsGrid.classList.remove('slide-next', 'slide-prev');
+    void levelsGrid.offsetWidth;
+    levelsGrid.classList.add(slideDir > 0 ? 'slide-next' : 'slide-prev');
+  }
+
   const firstOpenIdx = LEVELS.findIndex((l, i) => isLevelUnlocked(i) && !progress[l.id]);
-  LEVELS.forEach((lvl, idx) => {
+  for (let idx = start; idx < end; idx++) {
+    const lvl = LEVELS[idx];
     const info = progress[lvl.id];
     const unlocked = isLevelUnlocked(idx);
     const tier = getLevelTier(lvl.id);
@@ -591,7 +615,48 @@ function renderLevelsGrid() {
       });
     }
     levelsGrid.appendChild(btn);
-  });
+  }
+
+  const prevBtn = document.getElementById('btn-levels-prev');
+  const nextBtn = document.getElementById('btn-levels-next');
+  if (prevBtn) prevBtn.disabled = levelPage <= 0;
+  if (nextBtn) nextBtn.disabled = levelPage >= totalPages - 1;
+
+  const pageLabel = document.getElementById('levels-page-label');
+  if (pageLabel) {
+    const firstId = LEVELS[start]?.id ?? start + 1;
+    const lastId = LEVELS[end - 1]?.id ?? end;
+    pageLabel.textContent = `${firstId}–${lastId} · ${levelPage + 1}/${totalPages}`;
+  }
+
+  const dotsWrap = document.getElementById('levels-dots');
+  if (dotsWrap) {
+    dotsWrap.innerHTML = '';
+    for (let p = 0; p < totalPages; p++) {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = `page-dot${p === levelPage ? ' active' : ''}`;
+      const pStart = p * LEVELS_PER_PAGE + 1;
+      const pEnd = Math.min(LEVELS.length, (p + 1) * LEVELS_PER_PAGE);
+      dot.title = `Уровни ${pStart}–${pEnd}`;
+      dot.setAttribute('aria-label', `Страница ${p + 1}`);
+      dot.addEventListener('click', () => {
+        if (p !== levelPage) goToLevelPage(p, p > levelPage ? 1 : -1);
+      });
+      dotsWrap.appendChild(dot);
+    }
+  }
+}
+
+function openLevelsMenu(jumpToCurrent = true) {
+  if (jumpToCurrent) {
+    levelPage = Math.floor(Math.max(0, currentLevelIdx) / LEVELS_PER_PAGE);
+  }
+  renderLevelsGrid(0);
+  mode = 'levels';
+  hud.classList.add('hidden');
+  abilityBar.classList.add('hidden');
+  showOverlay('levels');
 }
 
 // Music controls
@@ -628,10 +693,11 @@ document.getElementById('btn-play').addEventListener('click', () => {
 
 document.getElementById('btn-levels').addEventListener('click', () => {
   audio.unlock();
-  renderLevelsGrid();
-  mode = 'levels';
-  showOverlay('levels');
+  openLevelsMenu(true);
 });
+
+document.getElementById('btn-levels-prev')?.addEventListener('click', () => goToLevelPage(levelPage - 1, -1));
+document.getElementById('btn-levels-next')?.addEventListener('click', () => goToLevelPage(levelPage + 1, 1));
 
 document.getElementById('btn-levels-back').addEventListener('click', () => {
   mode = 'title';
@@ -646,13 +712,7 @@ document.getElementById('btn-unlock-all')?.addEventListener('click', () => {
   showToast(settings.unlockAll ? 'Все 50 уровней открыты!' : 'Включено последовательное открытие');
 });
 
-document.getElementById('btn-menu').addEventListener('click', () => {
-  renderLevelsGrid();
-  mode = 'levels';
-  hud.classList.add('hidden');
-  abilityBar.classList.add('hidden');
-  showOverlay('levels');
-});
+document.getElementById('btn-menu').addEventListener('click', () => openLevelsMenu(true));
 
 document.getElementById('btn-restart').addEventListener('click', () => startLevel(currentLevelIdx));
 
@@ -682,13 +742,7 @@ document.getElementById('btn-levels-finale')?.addEventListener('click', openFina
 syncFinaleButtons();
 
 document.getElementById('btn-dead-retry').addEventListener('click', () => startLevel(currentLevelIdx));
-document.getElementById('btn-dead-menu').addEventListener('click', () => {
-  renderLevelsGrid();
-  mode = 'levels';
-  hud.classList.add('hidden');
-  abilityBar.classList.add('hidden');
-  showOverlay('levels');
-});
+document.getElementById('btn-dead-menu').addEventListener('click', () => openLevelsMenu(true));
 
 document.getElementById('btn-finale-boom')?.addEventListener('click', () => {
   audio.unlock();
@@ -701,13 +755,7 @@ document.getElementById('btn-finale-boom')?.addEventListener('click', () => {
   }
 });
 document.getElementById('btn-finale-retry')?.addEventListener('click', () => startLevel(LEVELS.length - 1));
-document.getElementById('btn-finale-menu')?.addEventListener('click', () => {
-  renderLevelsGrid();
-  mode = 'levels';
-  hud.classList.add('hidden');
-  abilityBar.classList.add('hidden');
-  showOverlay('levels');
-});
+document.getElementById('btn-finale-menu')?.addEventListener('click', () => openLevelsMenu(true));
 
 // Scratch the crowned poop!
 const poopEl = document.getElementById('finale-poop-svg');
@@ -734,17 +782,20 @@ window.addEventListener('keydown', (e) => {
     toggleFullscreen();
   }
 
-  if (mode === 'playing') {
+  if (mode === 'levels') {
+    if (e.code === 'ArrowRight' && !e.repeat) goToLevelPage(levelPage + 1, 1);
+    else if (e.code === 'ArrowLeft' && !e.repeat) goToLevelPage(levelPage - 1, -1);
+    else if (e.code === 'Escape') {
+      mode = 'title';
+      showOverlay('title');
+    }
+  } else if (mode === 'playing') {
     const isRestartKey =
       e.code === 'Backquote' || e.key === 'ё' || e.key === 'Ё' || e.key === '`' || e.key === '~';
     if (isRestartKey && !e.repeat) {
       startLevel(currentLevelIdx);
     } else if (e.code === 'Escape') {
-      renderLevelsGrid();
-      mode = 'levels';
-      hud.classList.add('hidden');
-      abilityBar.classList.add('hidden');
-      showOverlay('levels');
+      openLevelsMenu(true);
     } else if (state.status === 'won' && e.code === 'Enter') {
       if (currentLevelIdx + 1 < LEVELS.length) startLevel(currentLevelIdx + 1);
       else openFinaleCelebration();

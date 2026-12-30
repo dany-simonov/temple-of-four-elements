@@ -18,7 +18,7 @@ import {
   BUMPER_COLORS,
   ABILITY_REACH,
   STUN_DURATION,
-} from './constants.js?v=16';
+} from './constants.js?v=17';
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;

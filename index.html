@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Храм Четырёх Стихий — Игра на двоих</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=16" />
-  <link rel="stylesheet" href="style.css?v=16" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=17" />
+  <link rel="stylesheet" href="style.css?v=17" />
 </head>
 <body>
   <div id="app">
@@ -101,7 +101,23 @@
               <button id="btn-levels-back" class="temple-btn small">Назад</button>
             </div>
           </div>
-          <div id="levels-grid" class="levels-grid"></div>
+          <div class="levels-carousel">
+            <button id="btn-levels-prev" class="carousel-arrow" aria-label="Предыдущие уровни" title="Назад (←)">
+              <svg viewBox="0 0 64 120" xmlns="http://www.w3.org/2000/svg">
+                <polygon points="52,10 10,60 52,110" />
+              </svg>
+            </button>
+            <div id="levels-grid" class="levels-grid"></div>
+            <button id="btn-levels-next" class="carousel-arrow" aria-label="Следующие уровни" title="Вперёд (→)">
+              <svg viewBox="0 0 64 120" xmlns="http://www.w3.org/2000/svg">
+                <polygon points="12,10 54,60 12,110" />
+              </svg>
+            </button>
+          </div>
+          <div class="levels-pager">
+            <span id="levels-page-label">1–10</span>
+            <div id="levels-dots" class="levels-dots"></div>
+          </div>
         </div>
       </section>
 
@@ -274,6 +290,6 @@
     </footer>
   </div>
 
-  <script type="module" src="src/main.js?v=16"></script>
+  <script type="module" src="src/main.js?v=17"></script>
 </body>
 </html>
