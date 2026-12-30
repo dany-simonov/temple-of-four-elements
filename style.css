@@ -538,9 +538,9 @@ kbd {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(9, minmax(0, 1fr));
+  grid-template-columns: repeat(10, minmax(0, 1fr));
   grid-template-rows: repeat(5, minmax(0, 1fr));
-  gap: clamp(5px, 0.7vw, 11px);
+  gap: clamp(5px, 0.65vw, 10px);
   overflow-y: auto;
   padding-right: 2px;
 }
@@ -634,6 +634,21 @@ kbd {
   color: #ffe399;
   background: rgba(118, 82, 16, 0.85);
   border: 1px solid #d99f3c;
+}
+
+.lvl-btn.extreme {
+  border-color: #b45cff;
+  background: linear-gradient(180deg, #2d183b 0%, #170d20 100%);
+}
+
+.lvl-btn.extreme:not(.locked) {
+  box-shadow: inset 0 0 24px rgba(190, 92, 255, 0.25);
+}
+
+.lvl-badge-tier.extreme {
+  color: #f2d4ff;
+  background: rgba(112, 28, 168, 0.92);
+  border: 1px solid #d088ff;
 }
 
 .lvl-badge-tier.hard {

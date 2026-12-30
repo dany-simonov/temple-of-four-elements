@@ -10,7 +10,8 @@ import {
   PORTAL_COLORS,
   BUMPER_COLORS,
   PHASE_COLORS,
-} from './constants.js?v=15';
+  GRAVITY_ZONE_COLOR,
+} from './constants.js?v=16';
 
 function seededRand(seed) {
   let s = seed % 2147483647;
@@ -260,8 +261,9 @@ export class TempleRenderer {
     // 6. Doors (behind characters)
     for (const door of state.doors) this.drawDoor(ctx, door, state.time);
 
-    // 7. Wind zones
+    // 7. Wind zones & low-gravity zones
     for (const wz of state.windZones) this.drawWindZone(ctx, wz, state.time);
+    for (const gz of state.gravityZones) this.drawGravityZone(ctx, gz, state.time);
 
     // 8. Elemental Pools
     this.drawPools(ctx, state);
@@ -275,6 +277,7 @@ export class TempleRenderer {
     for (const cp of state.crumblePlatforms) this.drawCrumblePlatform(ctx, cp, state.time);
     for (const pb of state.phaseBlocks) this.drawPhaseBlock(ctx, pb, state.time);
     for (const icf of state.iceFloors) this.drawIceFloor(ctx, icf, state.time);
+    for (const cv of state.conveyors) this.drawConveyor(ctx, cv, state.time);
 
     // 9b. Portals, springs, timed spikes, bumpers
     for (const pt of state.portals) this.drawPortal(ctx, pt, state.time);
@@ -296,7 +299,8 @@ export class TempleRenderer {
     for (const en of state.enemies) if (en.alive) this.drawEnemy(ctx, en, state.time);
     for (const pr of state.projectiles) this.drawProjectile(ctx, pr, state.time);
 
-    // 12. Collectible elemental gems
+    // 12. Collectible elemental gems & temple keys
+    for (const ky of state.keys) if (!ky.collected) this.drawKey(ctx, ky, state.time);
     for (const gem of state.gems) if (!gem.collected) this.drawGem(ctx, gem, state.time);
 
     // 13. Characters (draw inactive first so active pops in front)
@@ -394,6 +398,7 @@ export class TempleRenderer {
     for (const b of state.braziers) addSrc(b.group, b.x + b.w / 2, b.y + b.h / 2, b.lit);
     for (const b of state.basins) addSrc(b.group, b.x + b.w / 2, b.y + b.h / 2, b.filled);
     for (const ws of state.windSwitches) addSrc(ws.group, ws.x + ws.w / 2, ws.y + ws.h / 2, ws.on);
+    for (const ky of state.keys) addSrc(ky.group, ky.x, ky.y, ky.collected);
 
     const targets = [];
     for (const g of state.gates) targets.push({ group: g.group, x: g.baseX + g.w / 2, y: g.baseY + g.h / 2 });
@@ -1482,6 +1487,143 @@ export class TempleRenderer {
       ctx.lineTo(x, icf.y - 3);
       ctx.lineTo(x + 3, icf.y + 1);
       ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawGravityZone(ctx, gz, t) {
+    ctx.save();
+    // Translucent cosmic starlight field
+    ctx.fillStyle = GRAVITY_ZONE_COLOR.fill;
+    ctx.fillRect(gz.x, gz.y, gz.w, gz.h);
+
+    // Delicate glowing side border edges
+    ctx.strokeStyle = GRAVITY_ZONE_COLOR.edge;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([6, 6]);
+    ctx.lineDashOffset = -t * 22;
+    ctx.strokeRect(gz.x + 1, gz.y + 1, gz.w - 2, gz.h - 2);
+    ctx.setLineDash([]);
+
+    // Rising stardust motes inside the low-gravity chamber
+    const count = Math.max(6, Math.floor((gz.w * gz.h) / 4800));
+    for (let i = 0; i < count; i++) {
+      const f = (t * 0.28 + i * 0.193 + gz.id * 0.41) % 1;
+      const sx = gz.x + 10 + ((i * 53 + gz.id * 17) % Math.max(12, gz.w - 20)) + Math.sin(t * 2.2 + i) * 5;
+      const sy = gz.y + gz.h - f * gz.h;
+      const sz = 1.6 + (i % 3) * 0.7;
+      ctx.globalAlpha = Math.sin(f * Math.PI) * 0.78;
+      ctx.fillStyle = GRAVITY_ZONE_COLOR.star;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - sz * 1.4);
+      ctx.lineTo(sx + sz, sy);
+      ctx.lineTo(sx, sy + sz * 1.4);
+      ctx.lineTo(sx - sz, sy);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Subtle upward moon/arrow emblem near top
+    ctx.globalAlpha = 0.52;
+    ctx.fillStyle = GRAVITY_ZONE_COLOR.star;
+    ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('▲ 0.4G', gz.x + gz.w / 2, gz.y + 14);
+    ctx.restore();
+  }
+
+  drawConveyor(ctx, cv, t) {
+    ctx.save();
+    // Riveted bronze mechanical belt housing
+    ctx.fillStyle = '#33291f';
+    this.roundRect(ctx, cv.x, cv.y, cv.w, cv.h, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#8c7148';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Animated scrolling golden chevrons indicating push direction
+    ctx.save();
+    this.roundRect(ctx, cv.x + 2, cv.y, cv.w - 4, cv.h, 2);
+    ctx.clip();
+    const spacing = 16;
+    const shift = ((t * cv.speed * 0.55 * cv.dir) % spacing + spacing) % spacing;
+    ctx.strokeStyle = '#ffd25a';
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    for (let x = cv.x - spacing + shift; x < cv.x + cv.w + spacing; x += spacing) {
+      ctx.beginPath();
+      if (cv.dir > 0) {
+        ctx.moveTo(x - 3, cv.y + 1.5);
+        ctx.lineTo(x + 2, cv.y + cv.h / 2);
+        ctx.lineTo(x - 3, cv.y + cv.h - 1.5);
+      } else {
+        ctx.moveTo(x + 3, cv.y + 1.5);
+        ctx.lineTo(x - 2, cv.y + cv.h / 2);
+        ctx.lineTo(x + 3, cv.y + cv.h - 1.5);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Spinning end roller gears
+    for (const rx of [cv.x + 3, cv.x + cv.w - 3]) {
+      ctx.fillStyle = '#b59254';
+      ctx.beginPath();
+      ctx.arc(rx, cv.y + cv.h / 2, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawKey(ctx, ky, t) {
+    const gc = GROUP_COLORS[ky.group] || GROUP_COLORS.amber;
+    const bob = Math.sin(t * 4.2 + ky.id) * 4;
+    const x = ky.x;
+    const y = ky.y + bob;
+    ctx.save();
+
+    // Glowing halo aura
+    const glow = ctx.createRadialGradient(x, y, 2, x, y, 22);
+    glow.addColorStop(0, gc.light);
+    glow.addColorStop(0.5, gc.main);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.translate(x, y);
+    ctx.rotate(Math.sin(t * 2.5 + ky.id) * 0.22);
+
+    // Ornate temple key silhouette
+    ctx.strokeStyle = gc.dark;
+    ctx.lineWidth = 4.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(-6, 0, 5.5, 0, Math.PI * 2);
+    ctx.moveTo(0, 0); ctx.lineTo(12, 0);
+    ctx.moveTo(7, 0); ctx.lineTo(7, 5);
+    ctx.moveTo(11, 0); ctx.lineTo(11, 4);
+    ctx.stroke();
+
+    ctx.strokeStyle = gc.light;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(-6, 0, 5.5, 0, Math.PI * 2);
+    ctx.moveTo(0, 0); ctx.lineTo(12, 0);
+    ctx.moveTo(7, 0); ctx.lineTo(7, 5);
+    ctx.moveTo(11, 0); ctx.lineTo(11, 4);
+    ctx.stroke();
+
+    // Optional elemental jewel inside bow
+    if (ky.element && ELEMENT_META[ky.element]) {
+      ctx.fillStyle = ELEMENT_META[ky.element].color;
+      ctx.beginPath();
+      ctx.arc(-6, 0, 3, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();

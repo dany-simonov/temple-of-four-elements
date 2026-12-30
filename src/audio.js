@@ -303,6 +303,11 @@ export class TempleAudio {
           this.playNoise(0.18, 900, 0.08, 'highpass');
           this.playTone(240, 85, 0.22, 'sawtooth', 0.07);
           break;
+        case 'key':
+          this.playTone(587, 587, 0.14, 'triangle', 0.08, 0);
+          this.playTone(880, 880, 0.18, 'triangle', 0.08, 0.07);
+          this.playTone(1174, 1200, 0.3, 'sine', 0.06, 0.14);
+          break;
         case 'crumble':
           this.playNoise(0.22, 320, 0.07, 'lowpass');
           this.playTone(130, 55, 0.18, 'triangle', 0.05);

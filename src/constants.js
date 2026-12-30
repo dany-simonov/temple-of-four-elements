@@ -150,3 +150,9 @@ export const STUN_DURATION = {
   earth: 4.8,
   boulder: 4.0,
 };
+
+export const GRAVITY_ZONE_COLOR = {
+  fill: 'rgba(124, 92, 255, 0.14)',
+  edge: 'rgba(182, 160, 255, 0.55)',
+  star: '#e4d6ff',
+};

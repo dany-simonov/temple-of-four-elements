@@ -1,8 +1,8 @@
-import { DT, ELEMENT_META } from './constants.js?v=15';
-import { createGameState, stepGame, switchPlayerElement } from './engine.js?v=15';
-import { TempleRenderer } from './renderer.js?v=15';
-import { TempleAudio } from './audio.js?v=15';
-import { LEVELS } from './levels/index.js?v=15';
+import { DT, ELEMENT_META } from './constants.js?v=16';
+import { createGameState, stepGame, switchPlayerElement } from './engine.js?v=16';
+import { TempleRenderer } from './renderer.js?v=16';
+import { TempleAudio } from './audio.js?v=16';
+import { LEVELS } from './levels/index.js?v=16';
 
 const STORAGE_KEY = 'temple4_progress_v1';
 const SETTINGS_KEY = 'temple4_settings_v1';
@@ -550,6 +550,7 @@ function startLevel(idx) {
 }
 
 function getLevelTier(id) {
+  if (id >= 46) return { cls: 'extreme', badge: 'ЭКСТРИМ', label: 'Экстрим' };
   if (id >= 26) return { cls: 'hard', badge: 'СЛОЖНО', label: 'Сложный' };
   if (id >= 21) return { cls: 'medium', badge: 'СРЕДНИЙ', label: 'Средний' };
   return { cls: 'easy', badge: 'ЛЁГКИЙ', label: 'Лёгкий' };
@@ -642,7 +643,7 @@ document.getElementById('btn-unlock-all')?.addEventListener('click', () => {
   settings.unlockAll = !settings.unlockAll;
   saveJson(SETTINGS_KEY, settings);
   renderLevelsGrid();
-  showToast(settings.unlockAll ? 'Все 45 уровней открыты!' : 'Включено последовательное открытие');
+  showToast(settings.unlockAll ? 'Все 50 уровней открыты!' : 'Включено последовательное открытие');
 });
 
 document.getElementById('btn-menu').addEventListener('click', () => {

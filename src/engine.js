@@ -18,7 +18,7 @@ import {
   BUMPER_COLORS,
   ABILITY_REACH,
   STUN_DURATION,
-} from './constants.js?v=15';
+} from './constants.js?v=16';
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -403,6 +403,40 @@ export function createGameState(level) {
     ignoreEntities: new Set(),
   }));
 
+  const gravityZones = (level.gravityZones || []).map((gz, idx) => ({
+    id: idx,
+    col: gz.col,
+    row: gz.row,
+    x: gz.col * TILE,
+    y: gz.row * TILE,
+    w: (gz.w ?? 3) * TILE,
+    h: (gz.h ?? 5) * TILE,
+    scale: gz.scale ?? 0.36,
+  }));
+
+  const keys = (level.keys || []).map((ky, idx) => ({
+    id: idx,
+    col: ky.col,
+    row: ky.row,
+    x: ky.col * TILE + TILE / 2,
+    y: ky.row * TILE + TILE / 2,
+    group: ky.group || 'amber',
+    element: ky.element || null,
+    collected: false,
+  }));
+
+  const conveyors = (level.conveyors || []).map((cv, idx) => ({
+    id: idx,
+    col: cv.col,
+    row: cv.row,
+    x: cv.col * TILE,
+    y: (cv.row + 1) * TILE - 7,
+    w: (cv.w ?? 3) * TILE,
+    h: 7,
+    dir: cv.dir === 'left' ? -1 : 1,
+    speed: cv.speed ?? 115,
+  }));
+
   const enemies = (level.enemies || []).map((en, idx) => {
     const meta = ENEMY_TYPES[en.type] || ENEMY_TYPES.beetle;
     const x = en.col * TILE + (TILE - meta.w) / 2;
@@ -474,6 +508,9 @@ export function createGameState(level) {
     bumpers,
     iceFloors,
     phaseBlocks,
+    gravityZones,
+    keys,
+    conveyors,
     enemies,
     projectiles: [],
     torches,
@@ -559,6 +596,23 @@ export function spawnFloatingText(state, x, y, text, color = '#ffe27a', life = 0
     life,
     maxLife: life,
   });
+}
+
+function getConveyorPush(state, ent) {
+  if (!ent.onGround || !state.conveyors || state.conveyors.length === 0) return 0;
+  const foot = { x: ent.x + 2, y: ent.y + ent.h - 2, w: ent.w - 4, h: 6 };
+  for (const cv of state.conveyors) {
+    if (rectsOverlap(foot, cv)) return cv.dir * cv.speed;
+  }
+  return 0;
+}
+
+function getGravityScale(state, ent) {
+  if (!state.gravityZones || state.gravityZones.length === 0) return 1;
+  for (const gz of state.gravityZones) {
+    if (rectsOverlap(ent, gz)) return gz.scale;
+  }
+  return 1;
 }
 
 function isOnIceFloor(state, ent) {
@@ -1172,6 +1226,9 @@ export function stepGame(state, input, dt) {
     ws.spinSpeed += (targetSpeed - ws.spinSpeed) * Math.min(1, dt * 4);
     ws.spinAngle += ws.spinSpeed * dt;
   }
+  for (const ky of state.keys) {
+    markGroup(ky.group, ky.collected);
+  }
   state.groups = groups;
 
   // 5. Move gates, platforms, earth blocks
@@ -1412,19 +1469,22 @@ export function stepGame(state, input, dt) {
       }
     }
 
-    // Gravity + Air glide
+    // Gravity (with low-gravity zones!) + Air glide
+    const gravScale = getGravityScale(state, p);
     p.vx += windAx * dt;
-    p.vy += (GRAVITY + windAy) * dt;
+    p.vy += (GRAVITY * gravScale + windAy) * dt;
     if (el === 'air' && jumpHeld && p.vy > 0 && !p.onGround) {
       p.gliding = true;
       p.vy = Math.min(p.vy, GLIDE_FALL);
     } else {
       p.gliding = false;
     }
-    p.vy = clamp(p.vy, -920, MAX_FALL);
+    const maxFall = gravScale < 1 ? MAX_FALL * Math.max(0.45, gravScale + 0.15) : MAX_FALL;
+    p.vy = clamp(p.vy, -920, maxFall);
 
     const wasOnGround = p.onGround;
-    resolveEntityX(state, p, p.vx * dt, false, el);
+    const convPush = getConveyorPush(state, p);
+    resolveEntityX(state, p, (p.vx + convPush) * dt, false, el);
     resolveEntityY(state, p, p.vy * dt, false);
 
     if (!wasOnGround && p.onGround) {
@@ -1558,9 +1618,9 @@ export function stepGame(state, input, dt) {
     }
 
     // Check energy bumpers (pinball radial bounce!)
+    const pcx = p.x + p.w / 2;
+    const pcy = p.y + p.h / 2;
     if (!p.dead) {
-      const pcx = p.x + p.w / 2;
-      const pcy = p.y + p.h / 2;
       for (const bp of state.bumpers) {
         if (bp.cooldown > 0) continue;
         const dx = pcx - bp.x;
@@ -1588,9 +1648,20 @@ export function stepGame(state, input, dt) {
       }
     }
 
+    // Collect temple keys (permanently unlock matching group!)
+    for (const ky of state.keys) {
+      if (ky.collected) continue;
+      if (ky.element && ky.element !== el) continue;
+      if (Math.hypot(pcx - ky.x, pcy - ky.y) < 26) {
+        ky.collected = true;
+        spawnBurst(state, ky.x, ky.y, '#ffe878', 16, 130, 0.55, -0.1);
+        spawnRingParticle(state, ky.x, ky.y, '#ffd24d', 0, 0, 38, 0.35);
+        spawnFloatingText(state, ky.x, ky.y - 12, 'КЛЮЧ!', '#ffe878', 0.9);
+        state.events.push({ type: 'key' });
+      }
+    }
+
     // Collect gems
-    const pcx = p.x + p.w / 2;
-    const pcy = p.y + p.h / 2;
     for (const g of state.gems) {
       if (g.collected || g.element !== el) continue;
       if (Math.hypot(pcx - g.x, pcy - g.y) < 22) {
@@ -1608,11 +1679,13 @@ export function stepGame(state, input, dt) {
     b.springAirTimer = Math.max(0, b.springAirTimer - dt);
     const prevX = b.x;
     const onIce = isOnIceFloor(state, b);
+    const gravScaleB = getGravityScale(state, b);
+    const convPushB = getConveyorPush(state, b);
     const drag = b.springAirTimer > 0 && !b.onGround ? 0.72 : (onIce ? 0.88 : (b.rolling ? 0.62 : 0.08));
     b.vx *= Math.pow(drag, dt);
     if (Math.abs(b.vx) < 2) b.vx = 0;
-    b.vy = clamp(b.vy + GRAVITY * dt, -900, MAX_FALL);
-    resolveEntityX(state, b, b.vx * dt, true, null);
+    b.vy = clamp(b.vy + GRAVITY * gravScaleB * dt, -900, MAX_FALL);
+    resolveEntityX(state, b, (b.vx + convPushB) * dt, true, null);
     resolveEntityY(state, b, b.vy * dt, true);
     if (b.rolling) {
       b.angle += (b.x - prevX) / Math.max(8, b.w * 0.5);

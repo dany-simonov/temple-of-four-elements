@@ -1,6 +1,6 @@
-import { COLS, ROWS, DT, ELEMENT_META, TILE, ABILITY_REACH, ENEMY_TYPES, BUMPER_COLORS, PHASE_COLORS } from '../src/constants.js?v=15';
-import { createGameState, stepGame } from '../src/engine.js?v=15';
-import { LEVELS } from '../src/levels/index.js?v=15';
+import { COLS, ROWS, DT, ELEMENT_META, TILE, ABILITY_REACH, ENEMY_TYPES, BUMPER_COLORS, PHASE_COLORS } from '../src/constants.js?v=16';
+import { createGameState, stepGame } from '../src/engine.js?v=16';
+import { LEVELS } from '../src/levels/index.js?v=16';
 
 const VALID_CHARS = new Set(['#', '.', 'L', 'W', 'M', 'A']);
 
@@ -277,6 +277,15 @@ function computeReachable(level, el, unlocked) {
     bumperMap.set(cellKey(bp.col, bp.row), bp);
   }
 
+  const gravityMap = new Set();
+  for (const gz of level.gravityZones || []) {
+    for (let r = gz.row; r < gz.row + (gz.h ?? 5); r++) {
+      for (let c = gz.col; c < gz.col + (gz.w ?? 3); c++) {
+        gravityMap.add(cellKey(c, r));
+      }
+    }
+  }
+
   const sp = level.spawns[el];
   if (!sp) return { visited: new Set(), standing: new Set() };
 
@@ -412,14 +421,16 @@ function computeReachable(level, el, unlocked) {
 
     // Jumping from standing cell (generous arc envelope matching engine physics!)
     if (onGround) {
-      for (let up = 1; up <= maxJumpH; up++) {
+      const jumpBonus = gravityMap.has(k) ? 3 : 0;
+      const effJumpH = maxJumpH + jumpBonus;
+      for (let up = 1; up <= effJumpH; up++) {
         if (!isPassable(solid, lethal, c, r - up)) break;
         push(c, r - up);
         for (let dx = -maxJumpDX; dx <= maxJumpDX; dx++) {
           if (dx === 0) continue;
           const dist = Math.abs(dx);
           // Check clear-ish arc (allow jumping over pits/low steps)
-          if (up === maxJumpH && dist > (isAir ? 3 : 2)) continue;
+          if (up === effJumpH && dist > (isAir ? 3 : 2)) continue;
           const tc = c + dx;
           const tr = r - up;
           if (!isPassable(solid, lethal, tc, tr)) continue;
@@ -520,6 +531,7 @@ function verifyLevel(level) {
   for (const b of level.braziers || []) activators.add(b.group);
   for (const b of level.basins || []) activators.add(b.group);
   for (const ws of level.windSwitches || []) activators.add(ws.group);
+  for (const ky of level.keys || []) activators.add(ky.group);
 
   for (const g of level.gates || []) {
     if (!activators.has(g.group)) errors.push(`gate group '${g.group}' has no activator`);
@@ -643,6 +655,32 @@ function verifyLevel(level) {
       errors.push(`invalid phaseBlock color '${pb.color}' at (${pb.col},${pb.row})`);
     }
   }
+  // 5d. Validate gravityZones, keys, conveyors
+  for (const gz of level.gravityZones || []) {
+    for (let r = gz.row; r < gz.row + (gz.h ?? 5); r++) {
+      for (let c = gz.col; c < gz.col + (gz.w ?? 3); c++) {
+        if (level.grid[r]?.[c] === '#') {
+          warnings.push(`gravityZone overlaps stone at (${c},${r})`);
+        }
+      }
+    }
+  }
+  for (const ky of level.keys || []) {
+    if (level.grid[ky.row]?.[ky.col] === '#') {
+      errors.push(`key '${ky.group}' inside stone at (${ky.col},${ky.row})`);
+    }
+  }
+  for (const cv of level.conveyors || []) {
+    const w = cv.w ?? 3;
+    for (let dc = 0; dc < w; dc++) {
+      if (level.grid[cv.row]?.[cv.col + dc] === '#') {
+        errors.push(`conveyor inside stone at (${cv.col + dc},${cv.row})`);
+      }
+      if (level.grid[cv.row + 1]?.[cv.col + dc] !== '#') {
+        warnings.push(`conveyor at (${cv.col + dc},${cv.row}) not resting on stone`);
+      }
+    }
+  }
   // Check visual overlap of floor switches with platform start tiles
   const floorSwitches = [
     ...(level.basins || []).map((x) => ({ kind: 'basin', col: x.col, row: x.row })),
@@ -735,6 +773,17 @@ function verifyLevel(level) {
       if (reachedMap.air && nearAnyCell(reachedMap.air.visited, ws.col * TILE + TILE / 2, ws.row * TILE + TILE / 2, ABILITY_REACH.air)) {
         unlocked.groups.add(ws.group);
         changed = true;
+      }
+    }
+    for (const ky of level.keys || []) {
+      if (unlocked.groups.has(ky.group)) continue;
+      for (const el of elements) {
+        if (ky.element && ky.element !== el) continue;
+        if (reachedMap[el].visited.has(cellKey(ky.col, ky.row))) {
+          unlocked.groups.add(ky.group);
+          changed = true;
+          break;
+        }
       }
     }
     for (const eb of level.earthBlocks || []) {

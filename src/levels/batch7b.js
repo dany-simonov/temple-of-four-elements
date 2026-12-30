@@ -64,8 +64,8 @@ export const BATCH_7B = [
       { col: 16, row: 2 },
     ],
     hints: [
-      { col: 6,  row: 10, text: 'Скользкий лёд', sub: 'На льду несёт — тормози перед шипами!' },
-      { col: 16, row: 10, text: 'Тотемы бьют насквозь', sub: 'Огонь и Вода ломают • Земля и Воздух глушат' },
+      { col: 6.5, row: 11.2, text: 'Скользкий лёд', sub: 'Тормозите перед шипами!' },
+      { col: 16,  row: 11.3, text: 'Тотемы', sub: 'Огонь/Вода ломают • Земля/Воздух глушат' },
       { col: 21, row: 5,  text: 'Сквозь порталы', sub: 'Бирюза и пурпур ведут на верхние ярусы' },
       { col: 12, row: 1,  text: 'Финальный коридор', sub: 'Поймай ритм шипов и открой все четыре печати' },
     ],
@@ -112,7 +112,7 @@ export const BATCH_7B = [
     enemies: [
       { type: 'totem', col: 21, row: 12, fireDir: 'left',  fireRate: 2.8, initialDelay: 2.8 },
       { type: 'totem', col: 6,  row: 7,  fireDir: 'right', fireRate: 2.9, initialDelay: 3.2 },
-      { type: 'totem', col: 18, row: 3,  fireDir: 'left',  fireRate: 2.7, initialDelay: 3.0 },
+      { type: 'totem', col: 15, row: 3,  fireDir: 'right', fireRate: 2.7, initialDelay: 3.0 },
       { type: 'bat',   col: 13, row: 10, minCol: 6, maxCol: 20, dir: 1, speed: 78 },
     ],
     braziers: [
@@ -184,7 +184,7 @@ export const BATCH_7B = [
       { element: 'earth', col: 23, row: 6 },
       { element: 'earth', col: 5,  row: 2 },
       { element: 'earth', col: 25, row: 2 },
-      { element: 'air',   col: 14, row: 9 },
+      { element: 'air',   col: 14, row: 10 },
       { element: 'air',   col: 13, row: 5 },
       { element: 'air',   col: 15, row: 1 },
       { element: 'air',   col: 26, row: 2 },
@@ -200,9 +200,9 @@ export const BATCH_7B = [
       { col: 17, row: 2 },
     ],
     hints: [
-      { col: 8,  row: 10, text: 'Арена пинбола', sub: 'Разгони шар по льду в трамплин и бамперы!' },
-      { col: 18, row: 5,  text: 'Тяжёлый удар', sub: 'Земля (S) катит тяжёлый валун сквозь голема' },
-      { col: 24, row: 10, text: 'Колонны Земли', sub: 'Встань на плиту и жми S, чтобы подняться' },
+      { col: 8,    row: 10.6, text: 'Арена пинбола', sub: 'Разгони шар по льду в трамплин!' },
+      { col: 16.5, row: 5.2,  text: 'Тяжёлый удар', sub: 'Земля (S) катит тяжёлый валун' },
+      { col: 22.5, row: 10.6, text: 'Колонны Земли', sub: 'Встань на плиту и жми S' },
       { col: 14, row: 1,  text: 'Финальный шар', sub: 'Сбей жука на вершине и прыгни к вратам!' },
     ],
     boxes: [
@@ -328,8 +328,8 @@ export const BATCH_7B = [
       { col: 18, row: 2 },
     ],
     hints: [
-      { col: 13, row: 10, text: 'Две башни неба', sub: 'Разделитесь или штурмуйте обе башни по очереди!' },
-      { col: 7,  row: 9,  text: 'Фазовые мосты', sub: 'Фиолет и янтарь сменяют друг друга по такту' },
+      { col: 14, row: 11.2, text: 'Две башни неба', sub: 'Штурмуйте обе башни!' },
+      { col: 8,  row: 7.2,  text: 'Фазовые мосты', sub: 'Фиолет и янтарь сменяются по такту' },
       { col: 4,  row: 5,  text: 'Бамперы и ветер', sub: 'Кристаллы сбрасывают двойной прыжок Воздуха' },
       { col: 14, row: 1,  text: 'Вершина Храма', sub: 'Два входа в святилище — четыре печати!' },
     ],
@@ -350,8 +350,8 @@ export const BATCH_7B = [
     bumpers: [
       { col: 10, row: 6, r: 16, power: 1.0, color: 'cyan' },
       { col: 17, row: 6, r: 16, power: 1.0, color: 'cyan' },
-      { col: 2,  row: 6, r: 16, power: 1.0, color: 'pink' },
-      { col: 25, row: 6, r: 16, power: 1.0, color: 'pink' },
+      { col: 2,  row: 5, r: 16, power: 1.0, color: 'pink' },
+      { col: 25, row: 5, r: 16, power: 1.0, color: 'pink' },
     ],
     springs: [
       { col: 4,  row: 12, dir: 'up', power: 1.12 },
@@ -508,8 +508,8 @@ export const BATCH_7B = [
       { type: 'beetle', col: 11, row: 7, minCol: 9,  maxCol: 12, dir: -1, speed: 62 },
       { type: 'golem',  col: 16, row: 7, minCol: 15, maxCol: 17, dir: -1, speed: 42 },
       { type: 'bat',    col: 13, row: 5, minCol: 6,  maxCol: 17, dir: 1,  speed: 80 },
-      { type: 'totem',  col: 12, row: 7, fireDir: 'right', fireRate: 3.0, initialDelay: 3.0 },
-      { type: 'totem',  col: 15, row: 7, fireDir: 'left',  fireRate: 3.0, initialDelay: 3.2 },
+      { type: 'totem',  col: 12, row: 7, fireDir: 'up', fireRate: 3.0, initialDelay: 3.0 },
+      { type: 'totem',  col: 15, row: 7, fireDir: 'up', fireRate: 3.0, initialDelay: 3.2 },
     ],
     braziers: [
       { col: 3, row: 12, group: 'coral' },
@@ -597,9 +597,9 @@ export const BATCH_7B = [
       { col: 20, row: 2 },
     ],
     hints: [
-      { col: 13, row: 10, text: 'Сердце Вечности', sub: 'Все стихии, все ловушки и шесть печатей!' },
-      { col: 8,  row: 6,  text: 'Врата Баланса', sub: 'Тяжёлый шар — Земле • Лёгкий — любому' },
-      { col: 22, row: 6,  text: 'Обратный рычаг', sub: 'Фиолетовый рычаг закроет обход справа!' },
+      { col: 13.5, row: 11.1, text: 'Сердце Вечности', sub: 'Все стихии и шесть печатей!' },
+      { col: 9.5,  row: 5.2,  text: 'Врата Баланса', sub: 'Тяжёлый шар — Земле' },
+      { col: 22.5, row: 5.2,  text: 'Обратный рычаг', sub: 'Закроет обход справа!' },
       { col: 14, row: 1,  text: 'Легенда Храма!', sub: 'Вы покорили все 45 испытаний Стихий!' },
     ],
     portals: [
