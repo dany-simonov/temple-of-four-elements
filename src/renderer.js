@@ -11,7 +11,7 @@ import {
   BUMPER_COLORS,
   PHASE_COLORS,
   GRAVITY_ZONE_COLOR,
-} from './constants.js?v=19';
+} from './constants.js?v=20';
 
 function seededRand(seed) {
   let s = seed % 2147483647;
