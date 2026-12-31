@@ -1,8 +1,8 @@
-import { DT, ELEMENT_META } from './constants.js?v=20';
-import { createGameState, stepGame, switchPlayerElement } from './engine.js?v=20';
-import { TempleRenderer } from './renderer.js?v=20';
-import { TempleAudio } from './audio.js?v=20';
-import { LEVELS } from './levels/index.js?v=20';
+import { DT, ELEMENT_META } from './constants.js?v=21';
+import { createGameState, stepGame, switchPlayerElement } from './engine.js?v=21';
+import { TempleRenderer } from './renderer.js?v=21';
+import { TempleAudio } from './audio.js?v=21';
+import { LEVELS } from './levels/index.js?v=21';
 
 const STORAGE_KEY = 'temple4_progress_v1';
 const SETTINGS_KEY = 'temple4_settings_v1';

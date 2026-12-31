@@ -6,6 +6,7 @@
   "description": "Храм Четырёх Стихий — браузерная игра на двоих (Огонь, Вода, Земля, Воздух)",
   "scripts": {
     "verify": "node scripts/verify-levels.mjs",
+    "test": "node scripts/test-physics.mjs",
     "serve": "node scripts/serve.mjs"
   }
 }

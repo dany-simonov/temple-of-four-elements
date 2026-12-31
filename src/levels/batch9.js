@@ -248,8 +248,8 @@ export const BATCH_9 = [
       { col: 21, row: 3,  w: 4 },
     ],
     earthBlocks: [
-      { col: 33, row: 8, w: 2, h: 1, rise: 3 },
-      { col: 17, row: 8, w: 2, h: 1, rise: 3 },
+      { col: 33, row: 8, w: 2, h: 1, rise: 2 },
+      { col: 17, row: 8, w: 2, h: 1, rise: 2 },
     ],
     crumblePlatforms: [
       { col: 40, row: 13, w: 2, delay: 0.55, respawn: 2.8 },

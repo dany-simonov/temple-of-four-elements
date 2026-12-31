@@ -268,6 +268,11 @@ export class TempleAudio {
         case 'plate':
           this.playTone(260, 210, 0.08, 'square', 0.035);
           break;
+        case 'socket':
+          this.playTone(ev.heavy ? 120 : 160, ev.heavy ? 58 : 78, 0.16, 'triangle', 0.1);
+          this.playNoise(0.1, 320, 0.06, 'lowpass');
+          this.playTone(ev.heavy ? 392 : 494, ev.heavy ? 523 : 659, 0.2, 'sine', 0.045, 0.05);
+          break;
         case 'lever':
           this.playTone(220, 310, 0.09, 'triangle', 0.07);
           this.playTone(360, 420, 0.08, 'triangle', 0.04, 0.04);

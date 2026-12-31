@@ -18,7 +18,7 @@ import {
   BUMPER_COLORS,
   ABILITY_REACH,
   STUN_DURATION,
-} from './constants.js?v=20';
+} from './constants.js?v=21';
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -122,6 +122,8 @@ export function createGameState(level) {
       group: g.group || 'amber',
       x: baseX,
       y: baseY,
+      prevX: baseX,
+      prevY: baseY,
       baseX,
       baseY,
       w,
@@ -162,19 +164,30 @@ export function createGameState(level) {
     };
   });
 
-  const plates = (level.plates || []).map((p, idx) => ({
-    id: idx,
-    group: p.group || 'amber',
-    col: p.col,
-    row: p.row,
-    x: p.col * TILE + 4,
-    y: (p.row + 1) * TILE - 10,
-    w: (p.w ?? 1) * TILE - 8,
-    h: 10,
-    heavy: Boolean(p.heavy), // requires earth or heavy box
-    pressed: false,
-    pressAnim: 0,
-  }));
+  const hasRollingBalls = (level.boxes || []).some((b) => b.rolling);
+  const hasHeavyRollingBall = (level.boxes || []).some((b) => b.rolling && b.heavy);
+  const plates = (level.plates || []).map((p, idx) => {
+    const heavy = Boolean(p.heavy);
+    const autoSocket = p.socket !== undefined
+      ? Boolean(p.socket)
+      : (hasRollingBalls && (!heavy || hasHeavyRollingBall));
+    return {
+      id: idx,
+      group: p.group || 'amber',
+      col: p.col,
+      row: p.row,
+      x: p.col * TILE + 4,
+      y: (p.row + 1) * TILE - 10,
+      w: (p.w ?? 1) * TILE - 8,
+      h: 10,
+      heavy, // requires earth or heavy box
+      hasSocket: autoSocket,
+      ballSeated: false,
+      socketGlow: 0,
+      pressed: false,
+      pressAnim: 0,
+    };
+  });
 
   const levers = (level.levers || []).map((l, idx) => ({
     id: idx,
@@ -307,6 +320,11 @@ export function createGameState(level) {
       portalCooldown: 0,
       lastPortalExitId: null,
       springAirTimer: 0,
+      pushedTimer: 0,
+      inSocket: false,
+      socketId: null,
+      socketDip: 0,
+      socketEscapeTimer: 0,
     };
   });
 
@@ -730,107 +748,290 @@ function hasLineOfSight(grid, x1, y1, x2, y2) {
   return true;
 }
 
-function resolveEntityX(state, ent, dx, isBox = false, pusherElement = null, ignorePlatform = null) {
+function isAreaSolid(state, x, y, w, h, ignoreEntity = null, includeDynamic = true) {
+  const minC = Math.floor((x + 0.5) / TILE);
+  const maxC = Math.floor((x + w - 0.5) / TILE);
+  const minR = Math.floor((y + 0.5) / TILE);
+  const maxR = Math.floor((y + h - 0.5) / TILE);
+  for (let r = minR; r <= maxR; r++) {
+    for (let c = minC; c <= maxC; c++) {
+      if (isTileSolid(state.grid, c, r)) return true;
+    }
+  }
+  if (!includeDynamic) return false;
+  const box = { x, y, w, h };
+  for (const s of getSolidRects(state, ignoreEntity, null, ignoreEntity)) {
+    if (s.kind === 'platform' || s.kind === 'crumble') continue;
+    if (rectsOverlap(box, s)) return true;
+  }
+  return false;
+}
+
+function clampAgainstSolidTilesX(state, ent) {
+  const minC = Math.floor(ent.x / TILE);
+  const maxC = Math.floor((ent.x + ent.w - 0.01) / TILE);
+  const minR = Math.floor((ent.y + 1.5) / TILE);
+  const maxR = Math.floor((ent.y + ent.h - 1.5) / TILE);
+  for (let r = minR; r <= maxR; r++) {
+    for (let c = minC; c <= maxC; c++) {
+      if (!isTileSolid(state.grid, c, r)) continue;
+      const overlapLeft = (c + 1) * TILE - ent.x;
+      const overlapRight = ent.x + ent.w - c * TILE;
+      if (overlapLeft < overlapRight) ent.x = (c + 1) * TILE;
+      else ent.x = c * TILE - ent.w;
+    }
+  }
+  ent.x = clamp(ent.x, 0, state.worldW - ent.w);
+}
+
+function placeEntitySafely(state, ent, centerX, bottomY) {
+  const baseX = clamp(centerX - ent.w / 2, 0, state.worldW - ent.w);
+  const baseY = clamp(bottomY - ent.h, 0, state.worldH - ent.h);
+  // First try exact floor-aligned spot, then small offsets preferring UP and clear of stone & dynamic blocks
+  const offsets = [
+    [0, 0], [0, -4], [0, 4], [0, 8], [0, 12], [0, -10],
+    [-6, 0], [6, 0], [-12, 0], [12, 0], [-18, 0], [18, 0],
+    [-6, 10], [6, 10], [0, 16], [0, -18],
+  ];
+  for (const [ox, oy] of offsets) {
+    const tx = clamp(baseX + ox, 0, state.worldW - ent.w);
+    const ty = clamp(baseY + oy, 0, state.worldH - ent.h);
+    if (!isAreaSolid(state, tx, ty, ent.w, ent.h, ent, true)) {
+      ent.x = tx;
+      ent.y = ty;
+      return true;
+    }
+  }
+  for (const [ox, oy] of offsets) {
+    const tx = clamp(baseX + ox, 0, state.worldW - ent.w);
+    const ty = clamp(baseY + oy, 0, state.worldH - ent.h);
+    if (!isAreaSolid(state, tx, ty, ent.w, ent.h, ent, false)) {
+      ent.x = tx;
+      ent.y = ty;
+      return true;
+    }
+  }
+  ent.x = baseX;
+  ent.y = baseY;
+  clampAgainstSolidTilesX(state, ent);
+  return false;
+}
+
+function rescueEntityFromSolids(state, ent) {
+  if (!isAreaSolid(state, ent.x + 1, ent.y + 1, ent.w - 2, ent.h - 2, ent, false)) {
+    return false;
+  }
+  // Prefer popping UP onto floors or sideways into open corridor — never downward under textures!
+  const step = 4;
+  for (let rad = step; rad <= 56; rad += step) {
+    const candidates = [
+      [0, -rad],
+      [-rad, 0],
+      [rad, 0],
+      [-rad, -rad],
+      [rad, -rad],
+      [-rad * 0.5, -rad],
+      [rad * 0.5, -rad],
+      [0, rad],
+      [-rad, rad],
+      [rad, rad],
+    ];
+    for (const [ox, oy] of candidates) {
+      const tx = clamp(ent.x + ox, 0, state.worldW - ent.w);
+      const ty = clamp(ent.y + oy, 0, state.worldH - ent.h);
+      if (!isAreaSolid(state, tx, ty, ent.w, ent.h, ent, false)) {
+        ent.x = tx;
+        ent.y = ty;
+        if (oy < 0) ent.vy = Math.min(0, ent.vy);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function resolveEntityXSingle(state, ent, dx, isBox = false, pusherElement = null, ignorePlatform = null, depth = 0) {
+  if (dx === 0) return;
+  const origX = ent.x;
   ent.x += dx;
+
+  // 1. Solid tile collisions
   const minCol = Math.floor(ent.x / TILE);
   const maxCol = Math.floor((ent.x + ent.w - 0.01) / TILE);
-  const minRow = Math.floor((ent.y + 1) / TILE);
-  const maxRow = Math.floor((ent.y + ent.h - 1) / TILE);
+  const minRow = Math.floor((ent.y + 1.5) / TILE);
+  const maxRow = Math.floor((ent.y + ent.h - 1.5) / TILE);
+  let hitTile = false;
 
   for (let r = minRow; r <= maxRow; r++) {
     for (let c = minCol; c <= maxCol; c++) {
       if (isTileSolid(state.grid, c, r)) {
-        if (dx > 0) ent.x = c * TILE - ent.w;
-        else if (dx < 0) ent.x = (c + 1) * TILE;
+        if (dx > 0) ent.x = Math.min(ent.x, c * TILE - ent.w);
+        else if (dx < 0) ent.x = Math.max(ent.x, (c + 1) * TILE);
         ent.vx = ent.rolling ? -ent.vx * 0.25 : 0;
+        hitTile = true;
       }
     }
   }
 
-  // Dynamic solids
+  // 2. Dynamic solids
   for (const s of getSolidRects(state, ent, ignorePlatform, ent)) {
     if (s.kind === 'platform' || s.kind === 'crumble') continue;
     if (!rectsOverlap(ent, s)) continue;
-    // Allow pushing boxes & rolling boulders
-    if (!isBox && s.kind === 'box') {
+
+    // Crucial anti-teleport fix: ignore thin vertical graze when feet are near/above the top of a rising block/box!
+    const overlapY = Math.min(ent.y + ent.h, s.y + s.h) - Math.max(ent.y, s.y);
+    if (overlapY <= 4 && ent.y + ent.h <= s.y + 12) {
+      continue;
+    }
+
+    // Allow pushing boxes & rolling boulders (with strict wall re-check so player is NEVER forced into stone!)
+    if (!isBox && s.kind === 'box' && depth < 4) {
       const box = s.ref;
       const canPush = !box.heavy || pusherElement === 'earth';
       if (canPush) {
-        const pushFactor = box.rolling ? (box.heavy ? 0.82 : 0.95) : (box.heavy ? 0.65 : 0.72);
+        const pushFactor = box.rolling ? (box.heavy ? 0.84 : 0.96) : (box.heavy ? 0.65 : 0.72);
         const pushDx = dx * pushFactor;
         const prevBoxX = box.x;
-        resolveEntityX(state, box, pushDx, true, null);
+        resolveEntityXSingle(state, box, pushDx, true, null, null, depth + 1);
         const moved = box.x - prevBoxX;
-        if (dx > 0) {
-          ent.x = box.x - ent.w;
-        } else if (dx < 0) {
-          ent.x = box.x + box.w;
-        }
+        box.pushedTimer = 0.26;
         if (Math.abs(moved) > 0.2) {
           box.vx = moved / (1 / 60);
           if (box.rolling) {
             box.angle += moved / Math.max(8, box.w * 0.5);
           }
+          if (box.inSocket && Math.abs(dx) > 0.35) {
+            box.socketEscapeTimer = Math.max(box.socketEscapeTimer, 0.35);
+            box.inSocket = false;
+            box.socketId = null;
+          }
+        }
+        // Only position player against box if doing so won't shove player into a wall!
+        const targetX = dx > 0 ? box.x - ent.w : box.x + box.w;
+        if (!isAreaSolid(state, targetX, ent.y + 1.5, ent.w, ent.h - 3, ent, false)) {
+          ent.x = targetX;
+        } else {
+          // Player is pinned against a wall — keep player outside the wall and push box forward cleanly if possible!
+          ent.x = origX;
+          clampAgainstSolidTilesX(state, ent);
+          if (!hitTile) {
+            const sep = dx > 0 ? (ent.x + ent.w - box.x) : (ent.x - (box.x + box.w));
+            if ((dx > 0 && sep > 0) || (dx < 0 && sep < 0)) {
+              resolveEntityXSingle(state, box, sep, true, null, null, depth + 1);
+            }
+          }
         }
         continue;
       }
     }
+
     // Rolling boulder transfers momentum when hitting another box/boulder (billiards effect!)
-    if (isBox && ent.rolling && s.kind === 'box' && Math.abs(ent.vx) > 25) {
+    if (isBox && ent.rolling && s.kind === 'box' && depth < 4 && Math.abs(ent.vx) > 25) {
       const other = s.ref;
       const transfer = ent.vx * 0.88;
       other.vx = transfer;
-      ent.vx *= 0.15;
-      if (dx > 0) ent.x = other.x - ent.w;
-      else if (dx < 0) ent.x = other.x + other.w;
+      other.socketEscapeTimer = Math.max(other.socketEscapeTimer || 0, 0.45);
+      other.inSocket = false;
+      other.socketId = null;
+      ent.vx *= 0.18;
+      const pushSep = dx > 0 ? (ent.x + ent.w - other.x) : (ent.x - (other.x + other.w));
+      if (Math.abs(pushSep) > 0.1) {
+        resolveEntityXSingle(state, other, pushSep, true, null, null, depth + 1);
+      }
+      const targetX = dx > 0 ? other.x - ent.w : other.x + other.w;
+      if (!isAreaSolid(state, targetX, ent.y + 1.5, ent.w, ent.h - 3, ent, false)) {
+        ent.x = targetX;
+      } else {
+        ent.x = origX;
+        clampAgainstSolidTilesX(state, ent);
+      }
       continue;
     }
-    if (dx > 0) ent.x = s.x - ent.w;
-    else if (dx < 0) ent.x = s.x + s.w;
+
+    // Never shove player sideways inside a solid wall when separating from a dynamic rect!
+    const targetX = dx > 0 ? s.x - ent.w : s.x + s.w;
+    if (!isAreaSolid(state, targetX, ent.y + 1.5, ent.w, ent.h - 3, ent, false)) {
+      ent.x = targetX;
+    } else {
+      ent.x = origX;
+      clampAgainstSolidTilesX(state, ent);
+    }
     ent.vx = ent.rolling ? -ent.vx * 0.2 : 0;
   }
 
   ent.x = clamp(ent.x, 0, state.worldW - ent.w);
+  // Final safety check against stone walls (never leave an entity overlapping a side wall!)
+  if (isAreaSolid(state, ent.x, ent.y + 1.5, ent.w, ent.h - 3, ent, false)) {
+    ent.x = origX;
+    clampAgainstSolidTilesX(state, ent);
+  }
 }
 
-function resolveEntityY(state, ent, dy, isBox = false, ignorePlatform = null, keepCarrier = false) {
+function resolveEntityX(state, ent, dx, isBox = false, pusherElement = null, ignorePlatform = null, depth = 0) {
+  if (dx === 0) return;
+  const maxStep = 6;
+  const steps = Math.max(1, Math.ceil(Math.abs(dx) / maxStep));
+  const stepDx = dx / steps;
+  for (let i = 0; i < steps; i++) {
+    resolveEntityXSingle(state, ent, stepDx, isBox, pusherElement, ignorePlatform, depth);
+  }
+}
+
+function hasHardSolidAt(state, x, y, w, h) {
+  if (isAreaSolid(state, x, y, w, h, null, false)) return true;
+  const r = { x, y, w, h };
+  for (const eb of state.earthBlocks) if (rectsOverlap(r, eb)) return true;
+  for (const g of state.gates) if (g.progress < 0.82 && rectsOverlap(r, g)) return true;
+  for (const ic of state.iceBlocks) if (!ic.melted && rectsOverlap(r, ic)) return true;
+  return false;
+}
+
+function resolveEntityYSingle(state, ent, dy, isBox = false, ignorePlatform = null, keepCarrier = false) {
   const prevBottom = ent.y + ent.h;
+  const prevTop = ent.y;
   ent.y += dy;
   if (!keepCarrier) {
     ent.onGround = false;
     ent.ridingPlatform = null;
   }
 
-  const minCol = Math.floor((ent.x + 1) / TILE);
-  const maxCol = Math.floor((ent.x + ent.w - 1) / TILE);
+  // 1. Solid tile collisions (only horizontal interior to avoid corner false-hits)
+  const minCol = Math.floor((ent.x + 1.5) / TILE);
+  const maxCol = Math.floor((ent.x + ent.w - 1.5) / TILE);
   const minRow = Math.floor(ent.y / TILE);
   const maxRow = Math.floor((ent.y + ent.h - 0.01) / TILE);
 
+  let hitFloor = false;
   for (let r = minRow; r <= maxRow; r++) {
     for (let c = minCol; c <= maxCol; c++) {
-      if (isTileSolid(state.grid, c, r)) {
-        if (dy > 0) {
-          ent.y = r * TILE - ent.h;
-          ent.vy = 0;
-          ent.onGround = true;
-        } else if (dy < 0) {
-          ent.y = (r + 1) * TILE;
-          ent.vy = 0;
-        }
+      if (!isTileSolid(state.grid, c, r)) continue;
+      if (dy >= 0 && prevBottom <= r * TILE + Math.max(12, Math.abs(dy) + 6)) {
+        ent.y = Math.min(ent.y, r * TILE - ent.h);
+        ent.vy = 0;
+        ent.onGround = true;
+        hitFloor = true;
+      } else if (dy < 0 && prevTop >= (r + 1) * TILE - Math.max(12, Math.abs(dy) + 6)) {
+        ent.y = Math.max(ent.y, (r + 1) * TILE);
+        ent.vy = 0;
       }
     }
   }
 
+  // 2. Dynamic solids (platforms, crumble, earthBlocks, gates, ice, phase, boxes)
   for (const s of getSolidRects(state, ent, ignorePlatform, ent)) {
     if (!rectsOverlap(ent, s)) continue;
     const isOneWay = s.kind === 'platform' || s.kind === 'crumble';
-    const landTol = isOneWay ? 18 : 12;
+    const landTol = Math.max(isOneWay ? 18 : 14, Math.abs(dy) + 10);
     if (dy >= 0 && prevBottom <= s.y + landTol) {
       const targetY = s.y - ent.h;
+      // If a one-way platform sits too close underneath a ceiling/earthBlock/gate, let the entity pass under it instead of clipping upward!
+      if (isOneWay && hasHardSolidAt(state, ent.x + 1.5, targetY, ent.w - 3, ent.h)) {
+        continue;
+      }
       ent.y = targetY;
       ent.vy = 0;
       ent.onGround = true;
-      if (s.kind === 'platform' || s.kind === 'earthBlock' || s.kind === 'crumble') {
+      if (s.kind === 'platform' || s.kind === 'earthBlock' || s.kind === 'crumble' || (!isBox && s.kind === 'box')) {
         ent.ridingPlatform = s.ref;
       }
       if (s.kind === 'crumble' && s.ref.phase === 'idle') {
@@ -838,40 +1039,53 @@ function resolveEntityY(state, ent, dy, isBox = false, ignorePlatform = null, ke
         s.ref.timer = 0;
       }
     } else if (dy < 0) {
-      if (isOneWay) {
-        continue;
+      if (isOneWay) continue;
+      const targetY = s.y + s.h;
+      // Do NOT shove an entity downward into a solid floor!
+      if (!isAreaSolid(state, ent.x + 1.5, targetY, ent.w - 3, ent.h, ent, false)) {
+        ent.y = targetY;
+        ent.vy = 0;
       }
-      ent.y = s.y + s.h;
-      ent.vy = 0;
-    } else if (!isBox && s.kind === 'earthBlock' && prevBottom <= s.ref.y + 18) {
-      // Gently carry player up only if their feet were near the top of the rising earthBlock
-      ent.y = s.ref.y - ent.h;
-      ent.onGround = true;
-      ent.ridingPlatform = s.ref;
+    } else if (!isBox && s.kind === 'earthBlock' && prevBottom <= s.ref.y + 20) {
+      const targetY = s.ref.y - ent.h;
+      if (!isAreaSolid(state, ent.x + 1.5, targetY, ent.w - 3, ent.h, ent, false)) {
+        ent.y = targetY;
+        ent.onGround = true;
+        ent.ridingPlatform = s.ref;
+      }
     }
   }
 
-  // Re-clamp against solid ceiling tiles & closed gates so rising platforms/earthBlocks NEVER tunnel entities through ceilings!
-  const cMin = Math.floor((ent.x + 1) / TILE);
-  const cMax = Math.floor((ent.x + ent.w - 1) / TILE);
-  const rTop = Math.floor(ent.y / TILE);
-  if (rTop >= 0 && rTop < state.rows) {
-    for (let c = cMin; c <= cMax; c++) {
-      if (isTileSolid(state.grid, c, rTop)) {
-        ent.y = (rTop + 1) * TILE;
-        ent.vy = Math.max(0, ent.vy);
+  // 3. Safe ceiling check: only push down from true overhead ceilings (NEVER push down into solid floors!)
+  if (!hitFloor && dy < 0) {
+    const cMin = Math.floor((ent.x + 2) / TILE);
+    const cMax = Math.floor((ent.x + ent.w - 2) / TILE);
+    const rTop = Math.floor(ent.y / TILE);
+    if (rTop >= 0 && rTop < state.rows) {
+      for (let c = cMin; c <= cMax; c++) {
+        if (!isTileSolid(state.grid, c, rTop)) continue;
+        // Skip side-wall columns whose tile right below is also solid wall!
+        if (rTop + 1 < state.rows && isTileSolid(state.grid, c, rTop + 1)) continue;
+        const targetY = (rTop + 1) * TILE;
+        if (!isAreaSolid(state, ent.x + 1.5, targetY, ent.w - 3, ent.h, ent, false)) {
+          ent.y = targetY;
+          ent.vy = Math.max(0, ent.vy);
+        }
         break;
       }
     }
   }
-  for (const g of state.gates) {
-    if (g.progress < 0.82 && rectsOverlap(ent, g) && ent.y < g.y + g.h && prevBottom > g.y + g.h - 4) {
-      ent.y = g.y + g.h;
-      ent.vy = Math.max(0, ent.vy);
-    }
-  }
 
   ent.y = clamp(ent.y, 0, state.worldH - ent.h);
+}
+
+function resolveEntityY(state, ent, dy, isBox = false, ignorePlatform = null, keepCarrier = false) {
+  const maxStep = 6;
+  const steps = Math.max(1, Math.ceil(Math.abs(dy) / maxStep));
+  const stepDy = dy / steps;
+  for (let i = 0; i < steps; i++) {
+    resolveEntityYSingle(state, ent, stepDy, isBox, ignorePlatform, keepCarrier && i === 0 ? true : i > 0 ? ent.onGround : false);
+  }
 }
 
 function killEnemy(state, en, element) {
@@ -1130,6 +1344,9 @@ function triggerAbility(state, p) {
       if (Math.hypot(bx - cx, by - cy) <= reach * 0.85) {
         const dir = Math.sign(bx - cx || p.facing);
         b.vx = dir * (b.heavy ? 240 : 300);
+        b.socketEscapeTimer = Math.max(b.socketEscapeTimer || 0, 0.45);
+        b.inSocket = false;
+        b.socketId = null;
         spawnBurst(state, bx, by + b.h * 0.3, '#d6b078', 8, 80, 0.3, 0.5);
       }
     }
@@ -1190,6 +1407,11 @@ function triggerAbility(state, p) {
       const dy = by - cy;
       if (Math.sign(dx || p.facing) === p.facing && Math.abs(dx) <= 155 && Math.abs(dy) <= 56) {
         b.vx = p.facing * (b.rolling ? 330 : 260);
+        if (b.rolling) {
+          b.socketEscapeTimer = Math.max(b.socketEscapeTimer || 0, 0.5);
+          b.inSocket = false;
+          b.socketId = null;
+        }
         spawnBurst(state, bx, by, '#e8f4ff', 8, 90, 0.3, 0.1);
       }
     }
@@ -1297,13 +1519,21 @@ export function stepGame(state, input, dt) {
   state.prevSwitchP1 = Boolean(input.p1?.switch);
   state.prevSwitchP2 = Boolean(input.p2?.switch);
 
-  // 1. Update platforms prev positions & carry riders
+  // 1. Update platforms, gates & earth blocks prev positions
   for (const plat of state.platforms) {
     plat.prevX = plat.x;
     plat.prevY = plat.y;
   }
   for (const eb of state.earthBlocks) {
     eb.prevY = eb.y;
+  }
+  for (const g of state.gates) {
+    g.prevX = g.x;
+    g.prevY = g.y;
+  }
+  for (const b of state.boxes) {
+    b.prevX = b.x;
+    b.prevY = b.y;
   }
 
   // 2. Evaluate plates
@@ -1333,6 +1563,7 @@ export function stepGame(state, input, dt) {
     }
     pl.pressed = pressed;
     pl.pressAnim += ((pressed ? 1 : 0) - pl.pressAnim) * Math.min(1, dt * 14);
+    pl.socketGlow += ((pl.ballSeated ? 1 : 0) - pl.socketGlow) * Math.min(1, dt * 10);
   }
 
   // 3. Evaluate levers (players toggle when walking into them or pressing ability near them)
@@ -1383,10 +1614,13 @@ export function stepGame(state, input, dt) {
   }
   state.groups = groups;
 
-  // 5. Move gates, platforms, earth blocks
+  // 5. Move gates, platforms, earth blocks (with safe anti-crush push-out!)
   for (const g of state.gates) {
     const raw = Boolean(groups[g.group]);
     g.active = g.invert ? !raw : raw;
+    const prevProg = g.progress;
+    const prevX = g.x;
+    const prevY = g.y;
     const target = g.active ? 1 : 0;
     const spd = dt * 2.2;
     if (g.progress < target) g.progress = Math.min(target, g.progress + spd);
@@ -1395,6 +1629,34 @@ export function stepGame(state, input, dt) {
     else if (g.dir === 'down') g.y = g.baseY + g.travel * g.progress;
     else if (g.dir === 'left') g.x = g.baseX - g.travel * g.progress;
     else if (g.dir === 'right') g.x = g.baseX + g.travel * g.progress;
+
+    // Prevent closing gates from swallowing or pushing players/boxes under floors or inside walls!
+    if (g.progress < 0.82 && (g.x !== prevX || g.y !== prevY)) {
+      const ents = [
+        ...state.elements.map((el) => state.players[el]).filter((pl) => pl && !pl.dead),
+        ...state.boxes,
+      ];
+      for (const ent of ents) {
+        if (!rectsOverlap(ent, g)) continue;
+        // Try pushing horizontally away from the gate center cleanly
+        const pushDir = (ent.x + ent.w / 2) < (g.x + g.w / 2) ? -1 : 1;
+        const targetX = pushDir < 0 ? g.x - ent.w : g.x + g.w;
+        if (!isAreaSolid(state, targetX, ent.y + 1.5, ent.w, ent.h - 3, ent, false)) {
+          ent.x = targetX;
+        } else {
+          const altX = pushDir < 0 ? g.x + g.w : g.x - ent.w;
+          if (!isAreaSolid(state, altX, ent.y + 1.5, ent.w, ent.h - 3, ent, false)) {
+            ent.x = altX;
+          } else {
+            // Both sides blocked: pause the gate so it never crushes anyone through stone!
+            g.progress = prevProg;
+            g.x = prevX;
+            g.y = prevY;
+            break;
+          }
+        }
+      }
+    }
   }
 
   for (const plat of state.platforms) {
@@ -1423,32 +1685,66 @@ export function stepGame(state, input, dt) {
     if (eb.group) {
       eb.raised = Boolean(groups[eb.group]);
     }
+    const prevProg = eb.progress;
+    const prevY = eb.y;
     const target = eb.raised ? 1 : 0;
     const spd = dt * 2.1;
     if (eb.progress < target) eb.progress = Math.min(target, eb.progress + spd);
     else if (eb.progress > target) eb.progress = Math.max(target, eb.progress - spd);
     const eased = eb.progress * eb.progress * (3 - 2 * eb.progress);
     eb.y = eb.baseY - eb.risePx * eased;
-    // Prevent a lowering earthBlock from clipping through players standing below it
-    if (eb.y > eb.prevY) {
-      for (const el of state.elements) {
-        const p = state.players[el];
-        if (!p || p.dead || p.ridingPlatform === eb) continue;
-        if (rectsOverlap(p, eb)) {
-          const pushLeft = eb.x - p.w;
-          const pushRight = eb.x + eb.w;
-          const distLeft = Math.abs(p.x - pushLeft);
-          const distRight = Math.abs(p.x - pushRight);
-          if (distLeft <= distRight) {
-            resolveEntityX(state, p, pushLeft - p.x, false, el, eb);
+
+    const ents = [
+      ...state.elements.map((el) => ({ ent: state.players[el], isBox: false, el })).filter((o) => o.ent && !o.ent.dead),
+      ...state.boxes.map((b) => ({ ent: b, isBox: true, el: null })),
+    ];
+
+    if (eb.y < prevY) {
+      // Rising earthBlock: lift every player AND box resting on or grazing its top, pause if ceiling blocks them!
+      for (const { ent } of ents) {
+        const horizOverlap = ent.x + ent.w > eb.x + 1 && ent.x < eb.x + eb.w - 1;
+        if (!horizOverlap) continue;
+        const feet = ent.y + ent.h;
+        const wasOnTop = ent.ridingPlatform === eb || (feet >= prevY - 4 && feet <= prevY + 14);
+        const nowInside = feet > eb.y && ent.y < eb.y + eb.h && feet <= prevY + 18;
+        if (wasOnTop || nowInside) {
+          const targetY = eb.y - ent.h;
+          if (!hasHardSolidAt(state, ent.x + 1.5, targetY, ent.w - 3, ent.h)) {
+            ent.y = targetY;
+            ent.onGround = true;
+            ent.ridingPlatform = eb;
+            ent.vy = Math.min(0, ent.vy);
           } else {
-            resolveEntityX(state, p, pushRight - p.x, false, el, eb);
+            // Ceiling / wall above entity: pause block safely so entity is NEVER crushed into textures!
+            eb.y = prevY;
+            eb.progress = prevProg;
+            break;
           }
-          if (rectsOverlap(p, eb)) {
-            // Both sides blocked: stop lowering at player's head so player is never crushed/clipped
-            eb.y = p.y - eb.h;
-            eb.progress = Math.max(0, Math.min(1, (eb.baseY - eb.y) / Math.max(1, eb.risePx)));
+        }
+      }
+    } else if (eb.y > prevY) {
+      // Lowering earthBlock: safely nudge overlapping players & boxes aside or pause above their heads!
+      for (const { ent, isBox, el } of ents) {
+        if (ent.ridingPlatform === eb) continue;
+        if (!rectsOverlap(ent, eb)) continue;
+        const pushLeft = eb.x - ent.w;
+        const pushRight = eb.x + eb.w;
+        const distLeft = Math.abs(ent.x - pushLeft);
+        const distRight = Math.abs(ent.x - pushRight);
+        const order = distLeft <= distRight ? [pushLeft, pushRight] : [pushRight, pushLeft];
+        let pushed = false;
+        for (const tx of order) {
+          if (!isAreaSolid(state, tx, ent.y + 1.5, ent.w, ent.h - 3, ent, false)) {
+            resolveEntityX(state, ent, tx - ent.x, isBox, el, eb);
+            if (!rectsOverlap(ent, eb)) {
+              pushed = true;
+              break;
+            }
           }
+        }
+        if (!pushed && rectsOverlap(ent, eb)) {
+          eb.y = ent.y - eb.h;
+          eb.progress = Math.max(0, Math.min(1, (eb.baseY - eb.y) / Math.max(1, eb.risePx)));
         }
       }
     }
@@ -1473,7 +1769,7 @@ export function stepGame(state, input, dt) {
     }
   }
 
-  // Carry entities riding moving platforms / earth blocks WITH collision checks (no wall/ceiling clipping!)
+  // Carry entities riding moving platforms / earth blocks / boxes WITH collision checks (no wall/ceiling clipping!)
   for (const el of state.elements) {
     const p = state.players[el];
     if (!p || p.dead || !p.ridingPlatform) continue;
@@ -1482,10 +1778,21 @@ export function stepGame(state, input, dt) {
       p.ridingPlatform = null;
       continue;
     }
+    const isMovingCarrier = state.platforms.includes(rp) || state.earthBlocks.includes(rp) || state.crumblePlatforms.includes(rp);
+    if (!isMovingCarrier) continue;
     const dx = rp.prevX !== undefined ? rp.x - rp.prevX : 0;
     const dy = rp.prevY !== undefined ? rp.y - rp.prevY : 0;
     if (dx !== 0) resolveEntityX(state, p, dx, false, el, rp);
-    if (dy !== 0) resolveEntityY(state, p, dy, false, rp, true);
+    // Rising earthBlocks already lifted their riders above
+    if (dy !== 0 && !(state.earthBlocks.includes(rp) && dy < 0)) {
+      if (dy < 0 && state.platforms.includes(rp) && hasHardSolidAt(state, p.x + 1.5, rp.y - p.h, p.w - 3, p.h)) {
+        // Rising one-way platform reached an overhead earthBlock/ceiling/gate — release rider cleanly below!
+        p.ridingPlatform = null;
+        p.onGround = false;
+      } else {
+        resolveEntityY(state, p, dy, false, rp, true);
+      }
+    }
   }
   for (const b of state.boxes) {
     if (!b.ridingPlatform) continue;
@@ -1497,7 +1804,14 @@ export function stepGame(state, input, dt) {
     const dx = rp.prevX !== undefined ? rp.x - rp.prevX : 0;
     const dy = rp.prevY !== undefined ? rp.y - rp.prevY : 0;
     if (dx !== 0) resolveEntityX(state, b, dx, true, null, rp);
-    if (dy !== 0) resolveEntityY(state, b, dy, true, rp, true);
+    if (dy !== 0 && !(state.earthBlocks.includes(rp) && dy < 0)) {
+      if (dy < 0 && state.platforms.includes(rp) && hasHardSolidAt(state, b.x + 1.5, rp.y - b.h, b.w - 3, b.h)) {
+        b.ridingPlatform = null;
+        b.onGround = false;
+      } else {
+        resolveEntityY(state, b, dy, true, rp, true);
+      }
+    }
   }
 
   // 6. Update players
@@ -1718,6 +2032,7 @@ export function stepGame(state, input, dt) {
           p.springAirTimer = 0.65;
         }
         p.onGround = false;
+        p.ridingPlatform = null;
         p.jumpsLeft = meta.maxJumps;
         p.scaleX = 0.74;
         p.scaleY = 1.3;
@@ -1743,8 +2058,9 @@ export function stepGame(state, input, dt) {
         if (!dest) continue;
         const pcol = PORTAL_COLORS[pt.color] || PORTAL_COLORS.cyan;
         spawnBurst(state, p.x + p.w / 2, p.y + p.h / 2, pcol.light, 12, 110, 0.4, 0);
-        p.x = clamp(dest.x - p.w / 2, 0, state.worldW - p.w);
-        p.y = clamp(dest.y + 10 - p.h, 0, state.worldH - p.h);
+        placeEntitySafely(state, p, dest.x, (dest.row + 1) * TILE);
+        p.ridingPlatform = null;
+        p.onGround = false;
         p.portalCooldown = 0.45;
         p.lastPortalExitId = dest.id;
         pt.flash = 1;
@@ -1787,6 +2103,7 @@ export function stepGame(state, input, dt) {
           p.vx = nx * 460 * bp.power;
           p.vy = ny > 0.35 ? ny * 360 * bp.power : Math.min(-360 * bp.power, ny * 540 * bp.power);
           p.onGround = false;
+          p.ridingPlatform = null;
           p.springAirTimer = 0.52;
           p.jumpsLeft = meta.maxJumps;
           p.scaleX = 1.24;
@@ -1823,24 +2140,94 @@ export function stepGame(state, input, dt) {
         state.events.push({ type: 'gem', element: el });
       }
     }
+
+    // Final anti-embed invariant guard for players (never get stuck inside stone/under textures!)
+    if (!p.dead) {
+      rescueEntityFromSolids(state, p);
+    }
   }
 
-  // 7. Update boxes & rolling boulders physics
+  // 7. Update boxes, rolling boulders & ball socket cradles ("углубления для шаров")
+  for (const pl of state.plates) pl.ballSeated = false;
+
   for (const b of state.boxes) {
     b.portalCooldown = Math.max(0, b.portalCooldown - dt);
     b.springAirTimer = Math.max(0, b.springAirTimer - dt);
+    b.pushedTimer = Math.max(0, (b.pushedTimer || 0) - dt);
+    b.socketEscapeTimer = Math.max(0, (b.socketEscapeTimer || 0) - dt);
     const prevX = b.x;
+    const wasInSocket = Boolean(b.inSocket);
+    b.inSocket = false;
+    b.socketId = null;
+
     const onIce = isOnIceFloor(state, b);
     const gravScaleB = getGravityScale(state, b);
     const convPushB = getConveyorPush(state, b);
     const drag = b.springAirTimer > 0 && !b.onGround ? 0.72 : (onIce ? 0.88 : (b.rolling ? 0.62 : 0.08));
     b.vx *= Math.pow(drag, dt);
     if (Math.abs(b.vx) < 2) b.vx = 0;
+
+    // Curved stone ball socket / cradle ("углубление"): smoothly catches, centers, and locks rolling balls on plates!
+    if (b.rolling && b.onGround && b.socketEscapeTimer <= 0 && b.pushedTimer <= 0) {
+      const bcx = b.x + b.w / 2;
+      const bBot = b.y + b.h;
+      let bestPlate = null;
+      let bestDist = Infinity;
+      for (const pl of state.plates) {
+        if (!pl.hasSocket) continue;
+        if (pl.heavy && !b.heavy) continue;
+        const plBot = pl.y + pl.h;
+        if (Math.abs(bBot - plBot) > 14) continue;
+        const plCx = pl.x + pl.w / 2;
+        const dist = Math.abs(bcx - plCx);
+        const captureRad = pl.w / 2 + 16;
+        if (dist <= captureRad && dist < bestDist) {
+          bestDist = dist;
+          bestPlate = pl;
+        }
+      }
+      if (bestPlate) {
+        const plCx = bestPlate.x + bestPlate.w / 2;
+        const offset = bcx - plCx;
+        // Brake fast rolling balls entering the bowl so they catch reliably instead of flying past
+        if (Math.abs(b.vx) < 340) {
+          b.vx *= Math.pow(0.06, dt);
+          b.vx += -offset * 22 * dt;
+          if (Math.abs(offset) < 4.5 && Math.abs(b.vx) < 42) {
+            b.x = plCx - b.w / 2;
+            b.vx = 0;
+            b.inSocket = true;
+            b.socketId = bestPlate.id;
+            bestPlate.ballSeated = true;
+            if (!wasInSocket) {
+              spawnBurst(state, plCx, bestPlate.y + bestPlate.h - 2, '#f0d48a', 8, 70, 0.35, 0.4);
+              spawnRingParticle(state, plCx, bestPlate.y + bestPlate.h - 4, '#ffe28a', 0, 0, 26, 0.28);
+              state.events.push({ type: 'socket', heavy: b.heavy });
+            }
+          }
+        }
+      }
+    }
+
     b.vy = clamp(b.vy + GRAVITY * gravScaleB * dt, -900, MAX_FALL);
     resolveEntityX(state, b, (b.vx + convPushB) * dt, true, null);
     resolveEntityY(state, b, b.vy * dt, true);
     if (b.rolling) {
       b.angle += (b.x - prevX) / Math.max(8, b.w * 0.5);
+      // Smoothly animate dip into the stone recess (visual only — collision stays flush on floor!)
+      const targetDip = b.inSocket ? 5.5 : 0;
+      b.socketDip = (b.socketDip || 0) + (targetDip - (b.socketDip || 0)) * Math.min(1, dt * 15);
+    }
+
+    // Carry players standing on top of a rolling ball/moving box horizontally
+    const bDx = b.x - prevX;
+    if (Math.abs(bDx) > 0.01) {
+      for (const el of state.elements) {
+        const p = state.players[el];
+        if (p && !p.dead && p.ridingPlatform === b) {
+          resolveEntityX(state, p, bDx, false, el, b);
+        }
+      }
     }
 
     // Springs bounce boxes & boulders too!
@@ -1852,6 +2239,10 @@ export function stepGame(state, input, dt) {
         else if (sp.dir === 'left') { b.vx = -420 * sp.power; b.vy = -490 * sp.power; b.springAirTimer = 0.7; }
         else { b.vx = 420 * sp.power; b.vy = -490 * sp.power; b.springAirTimer = 0.7; }
         b.onGround = false;
+        b.ridingPlatform = null;
+        b.inSocket = false;
+        b.socketId = null;
+        b.socketEscapeTimer = 0.45;
         spawnBurst(state, sp.x + sp.w / 2, sp.y, '#ffe070', 8, 95, 0.3, 0.4);
         state.events.push({ type: 'spring' });
         break;
@@ -1875,7 +2266,11 @@ export function stepGame(state, input, dt) {
         b.vx = nx * 430 * bp.power;
         b.vy = ny > 0.35 ? ny * 320 * bp.power : Math.min(-300 * bp.power, ny * 470 * bp.power);
         b.onGround = false;
+        b.ridingPlatform = null;
         b.springAirTimer = 0.55;
+        b.inSocket = false;
+        b.socketId = null;
+        b.socketEscapeTimer = 0.45;
         const bcol = BUMPER_COLORS[bp.color] || BUMPER_COLORS.emerald;
         spawnBurst(state, bp.x + nx * bp.r, bp.y + ny * bp.r, bcol.light, 10, 110, 0.32, 0.2);
         spawnRingParticle(state, bp.x, bp.y, bcol.main, 0, 0, bp.r + 20, 0.26);
@@ -1884,7 +2279,7 @@ export function stepGame(state, input, dt) {
       }
     }
 
-    // Portals teleport boxes & rolling boulders (no infinite ping-pong!)
+    // Portals teleport boxes & rolling boulders (no infinite ping-pong, safe placement!)
     if (b.lastPortalExitId !== null) {
       const ex = state.portals.find((o) => o.id === b.lastPortalExitId);
       if (!ex || !rectsOverlap(b, { x: ex.x - ex.w / 2 - 4, y: ex.y - ex.h / 2 - 4, w: ex.w + 8, h: ex.h + 8 })) {
@@ -1900,8 +2295,11 @@ export function stepGame(state, input, dt) {
         if (!dest) continue;
         const pcol = PORTAL_COLORS[pt.color] || PORTAL_COLORS.cyan;
         spawnBurst(state, b.x + b.w / 2, b.y + b.h / 2, pcol.light, 10, 90, 0.38, 0);
-        b.x = clamp(dest.x - b.w / 2, 0, state.worldW - b.w);
-        b.y = clamp(dest.y + 10 - b.h, 0, state.worldH - b.h);
+        placeEntitySafely(state, b, dest.x, (dest.row + 1) * TILE);
+        b.ridingPlatform = null;
+        b.onGround = false;
+        b.inSocket = false;
+        b.socketId = null;
         b.portalCooldown = 0.5;
         b.lastPortalExitId = dest.id;
         pt.flash = 1;
@@ -1923,9 +2321,21 @@ export function stepGame(state, input, dt) {
       b.y = b.spawnY;
       b.vx = 0;
       b.vy = 0;
+      b.angle = 0;
+      b.ridingPlatform = null;
+      b.springAirTimer = 0;
+      b.portalCooldown = 0;
       b.lastPortalExitId = null;
+      b.inSocket = false;
+      b.socketId = null;
+      b.socketDip = 0;
+      b.socketEscapeTimer = 0;
+      b.pushedTimer = 0;
       spawnBurst(state, b.x + b.w / 2, b.y + b.h / 2, '#f0c66c', 10, 90, 0.4, 0.2);
     }
+
+    // Final anti-embed invariant guard for boxes/boulders
+    rescueEntityFromSolids(state, b);
 
     // Rolling boulder plows through and stuns enemies it smashes into (with cooldown so no stun-spam!)
     if (b.rolling && (Math.abs(b.vx) > 45 || Math.abs(b.vy) > 90)) {

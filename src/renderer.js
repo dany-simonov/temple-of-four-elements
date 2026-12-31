@@ -11,7 +11,7 @@ import {
   BUMPER_COLORS,
   PHASE_COLORS,
   GRAVITY_ZONE_COLOR,
-} from './constants.js?v=20';
+} from './constants.js?v=21';
 
 function seededRand(seed) {
   let s = seed % 2147483647;
@@ -293,8 +293,9 @@ export class TempleRenderer {
     for (const b of state.basins) this.drawBasin(ctx, b, state.time);
     for (const ws of state.windSwitches) this.drawWindSwitch(ctx, ws);
 
-    // 11. Pushable boxes & rolling boulders
+    // 11. Pushable boxes & rolling boulders + front stone lip of ball sockets ("углубления")
     for (const box of state.boxes) this.drawBox(ctx, box);
+    for (const pl of state.plates) if (pl.hasSocket) this.drawBallSocketRim(ctx, pl, state.time);
 
     // 11b. Boss core, enemies & projectiles
     if (state.boss && state.boss.alive) this.drawBoss(ctx, state.boss, state.time);
@@ -1197,6 +1198,64 @@ export class TempleRenderer {
     const gc = GROUP_COLORS[pl.group] || GROUP_COLORS.amber;
     const drop = pl.pressAnim * 5;
     ctx.save();
+    if (pl.hasSocket) {
+      // Carved stone ball recess / cradle ("углубление для шара") cut into the floor!
+      const cx = pl.x + pl.w / 2;
+      const by = pl.y + pl.h;
+      const bowlW = pl.w + 22;
+      const glow = pl.socketGlow || 0;
+
+      // Dark concave recessed trough shadow carved into the masonry slab
+      const bg = ctx.createLinearGradient(cx, by - 6, cx, by + 13);
+      bg.addColorStop(0, '#120e09');
+      bg.addColorStop(0.65, '#1d1710');
+      bg.addColorStop(1, '#30271b');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.moveTo(cx - bowlW / 2, by);
+      ctx.quadraticCurveTo(cx, by + 14, cx + bowlW / 2, by);
+      ctx.lineTo(cx + bowlW / 2, by - 3);
+      ctx.lineTo(cx - bowlW / 2, by - 3);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle glowing inner curve lining matching the group color
+      ctx.strokeStyle = glow > 0.15 ? gc.light : gc.main;
+      ctx.globalAlpha = 0.45 + glow * 0.55;
+      ctx.lineWidth = glow > 0.15 ? 2.6 : 1.7;
+      ctx.beginPath();
+      ctx.moveTo(cx - bowlW / 2 + 2, by + 1);
+      ctx.quadraticCurveTo(cx, by + 12, cx + bowlW / 2 - 2, by + 1);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      // Subtle circular dashed ball outline silhouette when the socket is empty!
+      if (!pl.ballSeated) {
+        ctx.strokeStyle = pl.heavy ? 'rgba(240, 198, 108, 0.35)' : 'rgba(220, 210, 185, 0.28)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(cx, by - 11.5, 16, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Chamfered raised left & right cradle stops (stone bumpers signaling "ball seats here!")
+      ctx.fillStyle = '#5e5242';
+      ctx.beginPath();
+      ctx.moveTo(cx - bowlW / 2 - 5, by + 1);
+      ctx.lineTo(cx - bowlW / 2 + 3, by - 6);
+      ctx.lineTo(cx - bowlW / 2 + 8, by + 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(cx + bowlW / 2 + 5, by + 1);
+      ctx.lineTo(cx + bowlW / 2 - 3, by - 6);
+      ctx.lineTo(cx + bowlW / 2 - 8, by + 1);
+      ctx.closePath();
+      ctx.fill();
+    }
+
     // Base socket
     ctx.fillStyle = '#2d261d';
     ctx.fillRect(pl.x - 3, pl.y + pl.h - 4, pl.w + 6, 4);
@@ -1211,6 +1270,45 @@ export class TempleRenderer {
       // Heavy earth plate emblem
       ctx.fillStyle = '#3b240f';
       this.drawElementGlyph(ctx, 'earth', pl.x + pl.w / 2, pl.y + drop + 4, 4.5);
+    }
+    ctx.restore();
+  }
+
+  drawBallSocketRim(ctx, pl, t) {
+    // Subtle front stone lip drawn over the bottom edge of a seated ball so it visibly nests inside the depression!
+    const gc = GROUP_COLORS[pl.group] || GROUP_COLORS.amber;
+    const cx = pl.x + pl.w / 2;
+    const by = pl.y + pl.h;
+    const bowlW = pl.w + 22;
+    const glow = pl.socketGlow || 0;
+    ctx.save();
+    ctx.fillStyle = '#3b3226';
+    ctx.beginPath();
+    ctx.moveTo(cx - bowlW / 2 - 4, by + 1);
+    ctx.quadraticCurveTo(cx, by + 10, cx + bowlW / 2 + 4, by + 1);
+    ctx.lineTo(cx + bowlW / 2 + 6, by + 11);
+    ctx.lineTo(cx - bowlW / 2 - 6, by + 11);
+    ctx.closePath();
+    ctx.fill();
+
+    // Rim highlight catching torchlight
+    ctx.strokeStyle = glow > 0.2 ? gc.light : '#8e7d62';
+    ctx.lineWidth = glow > 0.2 ? 2.2 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - bowlW / 2 - 2, by + 1.5);
+    ctx.quadraticCurveTo(cx, by + 9.5, cx + bowlW / 2 + 2, by + 1.5);
+    ctx.stroke();
+
+    // Small glowing rune pips embedded in the cradle rim when ball is locked in!
+    if (glow > 0.08) {
+      const pulse = 0.72 + 0.28 * Math.sin(t * 5 + pl.id);
+      ctx.fillStyle = gc.light;
+      ctx.globalAlpha = glow * pulse;
+      for (const ox of [-12, 0, 12]) {
+        ctx.beginPath();
+        ctx.arc(cx + ox, by + (ox === 0 ? 7.5 : 5.5), 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
   }
@@ -1365,9 +1463,30 @@ export class TempleRenderer {
   drawBox(ctx, b) {
     ctx.save();
     if (b.rolling) {
+      const dip = b.socketDip || 0;
       const cx = b.x + b.w / 2;
-      const cy = b.y + b.h / 2;
+      const cy = b.y + b.h / 2 + dip;
       const r = b.w / 2;
+
+      // Ground contact shadow (fades when ball dips into recessed stone socket)
+      if (dip < 2.5) {
+        ctx.fillStyle = `rgba(0,0,0,${0.32 * (1 - dip / 2.5)})`;
+        ctx.beginPath();
+        ctx.ellipse(cx, b.y + b.h - 1, r * 0.78, 3.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Soft golden halo when locked snugly inside a ball cradle
+      if (b.inSocket) {
+        const lockGlow = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r + 9);
+        lockGlow.addColorStop(0, 'rgba(255, 224, 125, 0.35)');
+        lockGlow.addColorStop(1, 'rgba(255, 224, 125, 0)');
+        ctx.fillStyle = lockGlow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       ctx.translate(cx, cy);
       ctx.rotate(b.angle || 0);
 
@@ -1387,8 +1506,8 @@ export class TempleRenderer {
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = b.heavy ? '#e09f4a' : '#3a2d1f';
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = b.inSocket ? '#ffe28a' : (b.heavy ? '#e09f4a' : '#3a2d1f');
+      ctx.lineWidth = b.inSocket ? 2.8 : 2.4;
       ctx.stroke();
 
       // Rotating stone crack & band so spin reads instantly!
